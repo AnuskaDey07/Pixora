@@ -96,12 +96,12 @@ export const useEditorStore = defineStore('editor', () => {
       state.job = j
 
       const started = Date.now()
-      const TIMEOUT_MS = 90_000
+      const TIMEOUT_MS = 300_000
 
       while (Date.now() - started < TIMEOUT_MS) {
         if (!state.busy) return // Cancelled
         
-        const current = await jobsStore.poll(j.id, 2000, 5_000)
+        const current = await jobsStore.poll(j.id, 2000, 10_000)
         
         if (!state.busy) return
         state.job = current
