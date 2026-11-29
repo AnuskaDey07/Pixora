@@ -112,17 +112,17 @@ def _get_coco():
     return _coco_model
 
 
-def _get_yoloe(names: list[str]):
-    global _yoloe_model, _yoloe_classes
-    if _yoloe_model is None:
-        from ultralytics import YOLOE
-        log.info("detect_objects: loading %s", _YOLOE_WEIGHTS)
-        _yoloe_model = YOLOE(_YOLOE_WEIGHTS)
-    key = tuple(names)
-    if key != _yoloe_classes:
-        _yoloe_model.set_classes(names, _yoloe_model.get_text_pe(names))
-        _yoloe_classes = key
-    return _yoloe_model
+# def _get_yoloe(names: list[str]):
+#     global _yoloe_model, _yoloe_classes
+#     if _yoloe_model is None:
+#         from ultralytics import YOLO
+#         log.info("detect_objects: loading %s", _YOLOE_WEIGHTS)
+#         _yoloe_model = YOLO(_YOLOE_WEIGHTS)
+#     key = tuple(names)
+#     if key != _yoloe_classes:
+#         _yoloe_model.set_classes(names, _yoloe_model.get_text_pe(names))
+#         _yoloe_classes = key
+#     return _yoloe_model
 
 
 # --------------------------------------------------------------------------- #
@@ -277,15 +277,11 @@ def detect_objects(image: Image.Image, params: dict) -> MLResult:
             # Pass 1 — COCO specialist (reliable labels for common objects)
             if not (only and user_classes):
                 found += runner(_get_coco(), "coco", conf=conf, agnostic_nms=False, **common)
-            # Pass 2 — open vocabulary with a curated list (not noisy prompt-free tags)
-            if open_vocab:
-                try:
-                    vocab = user_classes if (only and user_classes) else \
-                        list(dict.fromkeys(user_classes + _EXTRA_VOCAB))
-                    found += runner(_get_yoloe(vocab), "yoloe", conf=yoloe_floor,
-                                    agnostic_nms=False, **common)
-                except Exception:
-                    log.exception("detect_objects: open-vocab pass failed; COCO only")
+            
+            # Pass 2 — Open vocabulary DISABLED (YOLOE not available)
+            # if open_vocab:
+            #     ...
+                
             return found
 
         used: list[str] = []
