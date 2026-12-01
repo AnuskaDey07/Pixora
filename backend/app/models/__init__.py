@@ -6,6 +6,7 @@ from app.models.embedding import Embedding
 from app.models.image import Image
 from app.models.job import Job
 from app.models.user import User
+from app.models.conversation import Conversation, Message, Step
 
 __all__ = [
     "UUIDMixin",
@@ -14,4 +15,7 @@ __all__ = [
     "Image",
     "Job",
     "Embedding",
+    "Conversation",
+    "Message",
+    "Step",
 ]
