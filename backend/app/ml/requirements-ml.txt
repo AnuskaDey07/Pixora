@@ -2,8 +2,9 @@
 # Used by worker-ml on every host (laptop, teammate, CI, VPS).
 # Fast to build (~25 min first time, ~10 sec cached).
 
-torch==2.5.1 --index-url https://pypi.org/simple
-torchvision==0.20.1
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1+cpu
+torchvision==0.20.1+cpu
 
 ultralytics==8.3.40
 opencv-python-headless==4.10.0.84

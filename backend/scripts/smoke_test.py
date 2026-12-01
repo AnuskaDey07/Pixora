@@ -331,6 +331,7 @@ JOB_CASES = [
     ("detect_ai",      {"image_id": image_id, "params": {}}, True),
     ("detect_objects", {"image_id": image_id, "params": {}}, True),
     ("remove_bg",      {"image_id": image_id, "params": {}}, True),
+    ("dehaze",         {"image_id": image_id, "params": {}}, True),
     ("embed",          {"image_id": image_id, "params": {}}, True),
     ("generate",       {"params": {"prompt": "smoke test", "width": 256, "height": 256}}, True),
     ("img2img",        {"image_id": image_id, "params": {"prompt": "smoke"}}, True),
@@ -423,6 +424,9 @@ for jt, expected in [(c[0], c[2]) for c in JOB_CASES]:
     r = results[jt]
     if r["status"] == "done":
         ok(f"job {jt:16s} done ({r.get('meta') or 'no meta'})")
+    elif jt == "dehaze" and r["status"] == "failed" and "weights" in (r.get("error") or "") \
+            and "not installed" in (r.get("error") or ""):
+        ok(f"job {jt:16s} skipped (weights not installed, see backend/app/ml/models/README.md)")
     elif r["status"] in ("failed", "timeout"):
         bad(f"job {jt}", f"status={r['status']} error={r.get('error')}")
     else:

@@ -1,0 +1,76 @@
+diff --git a/backend/app/ml/models/README.md b/backend/app/ml/models/README.md
+new file mode 100644
+index 0000000..86fff63
+--- /dev/null
++++ b/backend/app/ml/models/README.md
+@@ -0,0 +1,10 @@
++# Model weights (not in git)
++
++Dehaze needs MB-TaylorFormer weights. Download from the Google Drive link in
++https://github.com/FVL2020/ICCV-2023-MB-TaylorFormer and put the file here, name unchanged:
++
++    OTS-MB-TaylorFormer-B.pth      # recommended (outdoor haze, B model)
++
++Pattern: `<dataset>-MB-TaylorFormer-<B|L>.pth` (datasets: OTS, ITS, densehaze, ohaze).
++No restart needed. Without the file, Dehaze fails with a clear "weights not installed" error.
++The "L" option in the UI needs the matching `-L.pth` file.
+diff --git a/backend/scripts/smoke_test.py b/backend/scripts/smoke_test.py
+index 9deaca5..94a23fa 100644
+--- a/backend/scripts/smoke_test.py
++++ b/backend/scripts/smoke_test.py
+@@ -331,6 +331,7 @@ JOB_CASES = [
+     ("detect_ai",      {"image_id": image_id, "params": {}}, True),
+     ("detect_objects", {"image_id": image_id, "params": {}}, True),
+     ("remove_bg",      {"image_id": image_id, "params": {}}, True),
++    ("dehaze",         {"image_id": image_id, "params": {}}, True),
+     ("embed",          {"image_id": image_id, "params": {}}, True),
+     ("generate",       {"params": {"prompt": "smoke test", "width": 256, "height": 256}}, True),
+     ("img2img",        {"image_id": image_id, "params": {"prompt": "smoke"}}, True),
+@@ -423,6 +424,9 @@ for jt, expected in [(c[0], c[2]) for c in JOB_CASES]:
+     r = results[jt]
+     if r["status"] == "done":
+         ok(f"job {jt:16s} done ({r.get('meta') or 'no meta'})")
++    elif jt == "dehaze" and r["status"] == "failed" and "weights" in (r.get("error") or "") \
++            and "not installed" in (r.get("error") or ""):
++        ok(f"job {jt:16s} skipped (weights not installed, see backend/app/ml/models/README.md)")
+     elif r["status"] in ("failed", "timeout"):
+         bad(f"job {jt}", f"status={r['status']} error={r.get('error')}")
+     else:
+diff --git a/docs/api-contract.md b/docs/api-contract.md
+index edaac38..f39b305 100644
+--- a/docs/api-contract.md
++++ b/docs/api-contract.md
+@@ -60,7 +60,7 @@ Multipart. Field: `file`.
+ 
+ ### ✅ `POST /api/jobs`
+ **Request:** `{ "type": "...", "image_id": "...", "params": {...} }`
+-**Types:** `resize`, `convert`, `remove_bg`, `detect_nsfw`, `detect_ai`, `detect_objects`, `embed`, `generate`, `img2img`, `inpaint`, `controlnet`.
++**Types:** `resize`, `convert`, `remove_bg`, `dehaze`, `detect_nsfw`, `detect_ai`, `detect_objects`, `embed`, `generate`, `img2img`, `inpaint`, `controlnet`.
+ **Response 202:** serialized job with status `pending`.
+ **Errors:** 400 unknown type / invalid id / params must be object, 404 image not found.
+ 
+diff --git a/docs/ml-contracts.md b/docs/ml-contracts.md
+index 45077af..c3adc58 100644
+--- a/docs/ml-contracts.md
++++ b/docs/ml-contracts.md
+@@ -31,6 +31,20 @@ Meta: model, elapsed_ms.
+ 
+ ---
+ 
++### dehaze(image, params)  # MB-TaylorFormer
++
++Params:
++- size (str, default "B") — "B" or "L" model variant
++- dataset (str, optional) — weights tag; default prefers OTS, then ITS
++- max_side (int, default 1536, 64..4096) — larger inputs are downscaled first
++
++Returns: MLResult.output = RGB PIL.Image (same size as the processed input).
++Meta: model, version, variant, weights, device, elapsed_ms, input_size, output_size, downscaled_from.
++Weights are not in git: place `<dataset>-MB-TaylorFormer-<size>.pth` in `backend/app/ml/models/`
++(see the README there). Missing weights return `ok=False` with "weights ... not installed".
++
++---
++
+ ### inpaint(image, mask, params)
+ 
+ Params:

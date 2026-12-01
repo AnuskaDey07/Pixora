@@ -31,6 +31,20 @@ Meta: model, elapsed_ms.
 
 ---
 
+### dehaze(image, params)  # MB-TaylorFormer
+
+Params:
+- size (str, default "B") — "B" or "L" model variant
+- dataset (str, optional) — weights tag; default prefers OTS, then ITS
+- max_side (int, default 1536, 64..4096) — larger inputs are downscaled first
+
+Returns: MLResult.output = RGB PIL.Image (same size as the processed input).
+Meta: model, version, variant, weights, device, elapsed_ms, input_size, output_size, downscaled_from.
+Weights are not in git: place `<dataset>-MB-TaylorFormer-<size>.pth` in `backend/app/ml/models/`
+(see the README there). Missing weights return `ok=False` with "weights ... not installed".
+
+---
+
 ### inpaint(image, mask, params)
 
 Params:
