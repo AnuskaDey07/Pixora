@@ -21,6 +21,7 @@ JOB_TYPE_QUEUE = {
     "img2img":         "gpu",
     "inpaint":         "gpu",
     "controlnet":      "gpu",
+    "dehaze":          "ml",
 }
 
 
@@ -37,6 +38,7 @@ JOB_TYPE_TASK = {
     "img2img":         "app.tasks.generate.img2img_task",
     "inpaint":         "app.tasks.generate.inpaint_task",
     "controlnet":      "app.tasks.generate.controlnet_task",
+    "dehaze": "app.tasks.detect.dehaze_task",
 }
 
 
