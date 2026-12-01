@@ -110,8 +110,13 @@ services:
   worker-ml:
     <<: [*common-env, *backend-build-ml-cpu]
     container_name: pixora-worker-ml
+    environment:
+      HF_HOME: /home/appuser/.cache/huggingface
+      U2NET_HOME: /home/appuser/.cache/u2net
+      TORCH_HOME: /home/appuser/.cache/torch
     volumes:
       - ./backend:/app:cached
+      - ml_cache:/home/appuser/.cache
     command: sh -c "python scripts/wait_for_db.py && exec celery -A app.tasks.celery_app.celery_app worker -Q ml -c 1 --loglevel=INFO -n ml@%h"
     depends_on:
       api:
@@ -207,6 +212,7 @@ volumes:
   redis_data:
   minio_data:
   frontend_dist:
+  ml_cache:
 
 networks:
   pixora-net:

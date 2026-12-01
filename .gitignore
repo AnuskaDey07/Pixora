@@ -51,3 +51,4 @@ backend/celerybeat-schedule
 *.pth
 *.safetensors
 yolo*.pt
+core.*

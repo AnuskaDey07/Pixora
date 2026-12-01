@@ -3,7 +3,7 @@
 Params (all optional):
   size     : "B" | "L" (default "B")
   dataset  : weights tag, e.g. "OTS" / "ITS" -> <dataset>-MB-TaylorFormer-<size>.pth
-  max_side : int (default 1536, clamped 64..4096); larger images are downscaled
+  max_side : int (default 1024, clamped 64..4096); larger images are downscaled
 Returns RGB PIL.Image (RGBA if input had alpha).
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ from app.ml.base import MLResult
 log = logging.getLogger(__name__)
 
 _FACTOR = 8
-_DEFAULT_MAX_SIDE, _MIN_MAX_SIDE, _MAX_MAX_SIDE = 1536, 64, 4096
+_DEFAULT_MAX_SIDE, _MIN_MAX_SIDE, _MAX_MAX_SIDE = 1024, 64, 4096
 _DATASET_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
 _PREFERRED = ("OTS", "ITS")
 

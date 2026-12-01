@@ -267,6 +267,16 @@ async function downloadResult() {
               <!-- Dehaze -->
               <template v-else-if="editor.tool === 'dehaze'">
                 <label class="text-sm col-span-2">
+                  <span class="text-slate-400 mb-1 block">Scene</span>
+                  <select v-model="editor.params.dataset as string"
+                    class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all">
+                    <option value="OTS">Outdoor (OTS)</option>
+                    <option value="ohaze">O-HAZE</option>
+                    <option value="densehaze">Dense haze</option>
+                    <option value="ITS">Indoor (ITS, needs size L)</option>
+                  </select>
+                </label>
+                <label class="text-sm col-span-2">
                   <span class="text-slate-400 mb-1 block">Model size</span>
                   <select v-model="editor.params.size as string"
                     class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all">
@@ -274,6 +284,9 @@ async function downloadResult() {
                     <option value="L">L (higher quality, slower)</option>
                   </select>
                 </label>
+                <p class="col-span-2 text-xs text-slate-500">
+                  Indoor (ITS) needs size L. The others work with B.
+                </p>
               </template>
 
               <!-- Detection / Embed -->

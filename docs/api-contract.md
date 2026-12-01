@@ -60,7 +60,7 @@ Multipart. Field: `file`.
 
 ### ✅ `POST /api/jobs`
 **Request:** `{ "type": "...", "image_id": "...", "params": {...} }`
-**Types:** `resize`, `convert`, `remove_bg`, `detect_nsfw`, `detect_ai`, `detect_objects`, `embed`, `generate`, `img2img`, `inpaint`, `controlnet`.
+**Types:** `resize`, `convert`, `remove_bg`, `dehaze`, `detect_nsfw`, `detect_ai`, `detect_objects`, `embed`, `generate`, `img2img`, `inpaint`, `controlnet`.
 **Response 202:** serialized job with status `pending`.
 **Errors:** 400 unknown type / invalid id / params must be object, 404 image not found.
 
