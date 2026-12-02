@@ -52,6 +52,7 @@ const tools: { id: EditorTool; label: string; group: string }[] = [
   { id: 'detect_ai', label: 'Detect AI', group: 'Detect' },
   { id: 'detect_objects', label: 'Detect objects', group: 'Detect' },
   { id: 'embed', label: 'Embed (CLIP)', group: 'Search' },
+  { id: 'dehaze', label: 'Dehaze', group: 'Edit' },
 ]
 
 const currentImage = computed(() =>
@@ -141,31 +142,34 @@ async function downloadResult() {
       </div>
 
       <div class="grid grid-cols-1 gap-6 lg:grid-cols-[300px_1fr]">
-        
+
         <!-- Sidebar -->
         <aside class="glass-panel rounded-2xl p-5 h-fit">
           <div class="flex items-center justify-between mb-4">
             <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tools</h2>
-            <span class="text-[10px] font-mono px-2 py-1 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+            <span
+              class="text-[10px] font-mono px-2 py-1 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
               {{ editor.runningCount }} / 3 Active
             </span>
           </div>
-          
+
           <div class="space-y-5">
             <div v-for="group in ['Basic', 'Edit', 'Generate', 'Detect', 'Search']" :key="group">
               <div class="mb-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">{{ group }}</div>
-              
+
               <button v-for="t in tools.filter((x) => x.group === group)" :key="t.id" @click="editor.setTool(t.id)"
                 class="flex items-center justify-between w-full rounded-xl px-3 py-2.5 mb-1 text-left text-sm transition-all duration-200 group"
                 :class="editor.tool === t.id ? 'bg-indigo-600 text-white shadow-glow-sm' : 'text-slate-300 hover:bg-white/5 hover:text-white'">
                 <span class="font-medium">{{ t.label }}</span>
-                <span v-if="editor.activeJobs[t.id]?.busy" class="animate-spin h-4 w-4 border-2 border-white/30 border-t-white rounded-full"></span>
+                <span v-if="editor.activeJobs[t.id]?.busy"
+                  class="animate-spin h-4 w-4 border-2 border-white/30 border-t-white rounded-full"></span>
               </button>
             </div>
           </div>
 
           <div class="mt-8 pt-5 border-t border-white/5">
-            <label class="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">Source Image</label>
+            <label class="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">Source
+              Image</label>
             <select :value="editor.imageId ?? ''"
               @change="(e) => editor.setImage((e.target as HTMLSelectElement).value || null)"
               class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-200 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all">
@@ -179,7 +183,7 @@ async function downloadResult() {
 
         <!-- Main Content -->
         <section class="space-y-6">
-          
+
           <!-- Params Panel -->
           <div class="glass-panel rounded-2xl p-6">
             <div class="flex items-center justify-between mb-5">
@@ -260,6 +264,31 @@ async function downloadResult() {
                 </template>
               </template>
 
+              <!-- Dehaze -->
+              <template v-else-if="editor.tool === 'dehaze'">
+                <label class="text-sm col-span-2">
+                  <span class="text-slate-400 mb-1 block">Scene</span>
+                  <select v-model="editor.params.dataset as string"
+                    class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all">
+                    <option value="OTS">Outdoor (OTS)</option>
+                    <option value="ohaze">O-HAZE</option>
+                    <option value="densehaze">Dense haze</option>
+                    <option value="ITS">Indoor (ITS, needs size L)</option>
+                  </select>
+                </label>
+                <label class="text-sm col-span-2">
+                  <span class="text-slate-400 mb-1 block">Model size</span>
+                  <select v-model="editor.params.size as string"
+                    class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all">
+                    <option value="B">B (faster)</option>
+                    <option value="L">L (higher quality, slower)</option>
+                  </select>
+                </label>
+                <p class="col-span-2 text-xs text-slate-500">
+                  Indoor (ITS) needs size L. The others work with B.
+                </p>
+              </template>
+
               <!-- Detection / Embed -->
               <template v-else>
                 <div class="col-span-2 rounded-xl border border-dashed border-white/10 p-4 text-center">
@@ -289,11 +318,12 @@ async function downloadResult() {
 
           <!-- Preview Grid -->
           <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-            
+
             <!-- Source Panel -->
             <div class="glass-panel rounded-2xl p-4">
               <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Source</h3>
-              <div class="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-surface-950 border border-white/5">
+              <div
+                class="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-surface-950 border border-white/5">
                 <img v-if="currentImage" :src="currentImage.original_url || currentImage.thumb_url || undefined"
                   class="max-h-full max-w-full object-contain" />
                 <p v-else class="text-sm text-slate-600">No image selected</p>
@@ -303,8 +333,9 @@ async function downloadResult() {
             <!-- Result Panel -->
             <div class="glass-panel rounded-2xl p-4">
               <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Result</h3>
-              <div class="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-surface-950 border border-white/5">
-                
+              <div
+                class="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-surface-950 border border-white/5">
+
                 <img v-if="editor.currentState.resultUrl" :src="editor.currentState.resultUrl"
                   class="max-h-full max-w-full object-contain cursor-pointer hover:opacity-90 transition-all duration-300"
                   @click="isFullScreen = true" />
@@ -314,7 +345,8 @@ async function downloadResult() {
                   <img :src="currentImage.original_url || currentImage.thumb_url || undefined"
                     class="block max-h-full w-auto max-w-full object-contain cursor-pointer hover:opacity-90 transition-all"
                     @click="isFullScreen = true" />
-                  <svg class="absolute inset-0 w-full h-full pointer-events-none overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+                  <svg class="absolute inset-0 w-full h-full pointer-events-none overflow-visible" viewBox="0 0 100 100"
+                    preserveAspectRatio="none">
                     <rect v-for="(obj, i) in detectionMeta.objects" :key="i"
                       :x="(obj.bbox[0] / detectionMeta.image_width) * 100"
                       :y="(obj.bbox[1] / detectionMeta.image_height) * 100"
@@ -325,13 +357,16 @@ async function downloadResult() {
                 </div>
 
                 <!-- JSON Fallback -->
-                <pre v-else-if="editor.currentState.resultMeta" class="max-h-full overflow-auto p-4 text-xs text-indigo-300 font-mono">{{ JSON.stringify(editor.currentState.resultMeta, null, 2) }}</pre>
+                <pre v-else-if="editor.currentState.resultMeta"
+                  class="max-h-full overflow-auto p-4 text-xs text-indigo-300 font-mono">{{
+                    JSON.stringify(editor.currentState.resultMeta, null, 2) }}</pre>
 
                 <p v-else class="text-sm text-slate-600">Awaiting execution</p>
               </div>
-              
+
               <!-- Object labels -->
-              <div v-if="detectionMeta?.objects && detectionMeta.objects.length > 0" class="mt-4 flex flex-wrap gap-2 justify-center">
+              <div v-if="detectionMeta?.objects && detectionMeta.objects.length > 0"
+                class="mt-4 flex flex-wrap gap-2 justify-center">
                 <span v-for="(obj, i) in detectionMeta?.objects || []" :key="'pill-' + i"
                   class="px-3 py-1 bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-[10px] font-bold uppercase rounded-full tracking-wider shadow-sm">
                   {{ obj.label }} {{ Math.round(obj.confidence * 100) }}%
@@ -341,8 +376,14 @@ async function downloadResult() {
           </div>
 
           <!-- Error Display -->
-          <div v-if="editor.currentState.error" class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-400 flex items-center gap-3">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+          <div v-if="editor.currentState.error"
+            class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-400 flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
             {{ editor.currentState.error }}
           </div>
 
@@ -370,7 +411,8 @@ async function downloadResult() {
       <div class="flex items-center bg-slate-900 border border-slate-800 rounded-lg shadow-lg h-10">
         <!-- Zoom Controls -->
         <div class="flex items-center gap-3 px-4 h-full border-r border-slate-800">
-          <button @click="zoomLevel = Math.max(0.5, zoomLevel - 0.25)" class="text-slate-400 hover:text-white transition">
+          <button @click="zoomLevel = Math.max(0.5, zoomLevel - 0.25)"
+            class="text-slate-400 hover:text-white transition">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -412,7 +454,8 @@ async function downloadResult() {
       </div>
     </div>
     <!-- Image Container -->
-    <div class="flex-1 overflow-hidden relative flex items-center justify-center cursor-grab active:cursor-grabbing p-8 pb-16"
+    <div
+      class="flex-1 overflow-hidden relative flex items-center justify-center cursor-grab active:cursor-grabbing p-8 pb-16"
       @click="isFullScreen = false">
       <img :src="fullScreenUrl"
         class="max-h-full max-w-full object-contain transition-transform duration-75 ease-out rounded-sm"

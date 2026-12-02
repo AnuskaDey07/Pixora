@@ -1,7 +1,5 @@
 from PIL import Image
 import time
-import torch
-from transformers import pipeline
 from app.ml.base import MLResult
 
 _MODEL_ID = "Ateeqq/ai-vs-human-image-detector"
@@ -10,6 +8,9 @@ _model = None
 def _load():
     global _model
     if _model is None:
+        import torch
+        from transformers import pipeline
+
         device = "cuda" if torch.cuda.is_available() else "cpu"
         _model = pipeline("image-classification", model=_MODEL_ID, device=device)
     return _model
