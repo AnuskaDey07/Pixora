@@ -4,7 +4,7 @@ from __future__ import annotations
 from flask import Flask, jsonify
 
 from app.config import get_settings
-from app.extensions import cors, db, jwt, limiter, migrate
+from app.extensions import cors, db, jwt, limiter, migrate, mail
 
 
 def create_app() -> Flask:
@@ -23,11 +23,28 @@ def create_app() -> Flask:
     }
     app.config["MAX_CONTENT_LENGTH"] = settings.max_content_length_mb * 1024 * 1024
 
+    # --- Stripe ---
+    app.config["STRIPE_PUBLISHABLE_KEY"] = settings.stripe_publishable_key
+    app.config["STRIPE_SECRET_KEY"] = settings.stripe_secret_key
+    app.config["STRIPE_WEBHOOK_SECRET"] = settings.stripe_webhook_secret
+    app.config["STRIPE_CREDITS_PER_DOLLAR"] = settings.stripe_credits_per_dollar
+
+    # --- Mail ---
+    app.config["MAIL_SERVER"] = settings.mail_server
+    app.config["MAIL_PORT"] = settings.mail_port
+    app.config["MAIL_USERNAME"] = settings.mail_username
+    app.config["MAIL_PASSWORD"] = settings.mail_password
+    app.config["MAIL_DEFAULT_SENDER"] = settings.mail_default_sender
+    app.config["MAIL_USE_TLS"] = False
+    app.config["MAIL_USE_SSL"] = False
+
+    # Initialize extensions
     db.init_app(app)
     migrate.init_app(app, db)
     jwt.init_app(app)
     limiter.init_app(app)
     cors.init_app(app, resources={r"/api/*": {"origins": "*"}})
+    mail.init_app(app)
 
     from app import models  # noqa: F401
 
@@ -37,6 +54,7 @@ def create_app() -> Flask:
     from app.api.images import images_bp
     from app.api.jobs import jobs_bp
     from app.api.search import search_bp
+    from app.api.payments import payments_bp # Make sure this is here
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
@@ -44,6 +62,7 @@ def create_app() -> Flask:
     app.register_blueprint(images_bp)
     app.register_blueprint(jobs_bp)
     app.register_blueprint(search_bp)
+    app.register_blueprint(payments_bp) # Make sure this is here
 
     @app.errorhandler(404)
     def _not_found(_):

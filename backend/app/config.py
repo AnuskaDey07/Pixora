@@ -54,9 +54,29 @@ class Settings(BaseSettings):
     # --- ML ---
     ml_stub_mode: bool = Field(default=True, alias="ML_STUB_MODE")
 
+    # --- Stripe ---
+    stripe_publishable_key: str = Field(default="", alias="STRIPE_PUBLISHABLE_KEY")
+    stripe_secret_key: str = Field(default="", alias="STRIPE_SECRET_KEY")
+    stripe_webhook_secret: str = Field(default="", alias="STRIPE_WEBHOOK_SECRET")
+    stripe_credits_per_dollar: int = Field(default=100, alias="STRIPE_CREDITS_PER_DOLLAR")
+
+    # --- Mail ---
+    mail_server: str = Field(default="mailpit", alias="MAIL_SERVER")
+    mail_port: int = Field(default=1025, alias="MAIL_PORT")
+    mail_username: str = Field(default="", alias="MAIL_USERNAME")
+    mail_password: str = Field(default="", alias="MAIL_PASSWORD")
+    mail_default_sender: str = Field(default="noreply@pixora.local", alias="MAIL_DEFAULT_SENDER")
+
     @property
     def allowed_mimes_set(self) -> set[str]:
         return {m.strip() for m in self.allowed_image_mimes.split(",") if m.strip()}
+
+    # --- Mail ---
+    mail_server: str = Field(default="mailpit", alias="MAIL_SERVER")
+    mail_port: int = Field(default=1025, alias="MAIL_PORT")
+    mail_username: str = Field(default="", alias="MAIL_USERNAME")
+    mail_password: str = Field(default="", alias="MAIL_PASSWORD")
+    mail_default_sender: str = Field(default="noreply@pixora.local", alias="MAIL_DEFAULT_SENDER")
 
 
 @lru_cache
