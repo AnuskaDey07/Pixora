@@ -4,7 +4,8 @@ export interface User {
   id: string
   email: string
   role: 'user' | 'admin'
-  is_active?: boolean
+  is_active?: boolean;
+  credits?: number;
   created_at?: string
 }
 
