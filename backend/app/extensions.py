@@ -25,3 +25,6 @@ limiter = Limiter(
     default_limits=[],  # no global default; endpoints opt-in
     strategy="fixed-window",
 )
+
+from flask_mail import Mail
+mail = Mail()
