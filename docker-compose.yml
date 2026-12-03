@@ -75,7 +75,8 @@ services:
     volumes:
       - ./backend:/app:cached
     command: sh -c "python scripts/wait_for_db.py && python scripts/init_minio.py && exec gunicorn -w 4 -k gthread --threads 4 -b 0.0.0.0:5000 --access-logfile - --error-logfile - 'app:create_app()'"
-    expose: ["5000"]
+    ports:
+      - "5000:5000"
     depends_on:
       postgres:
         condition: service_healthy

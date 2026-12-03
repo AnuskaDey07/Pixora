@@ -5,6 +5,7 @@ export interface User {
   email: string
   role: 'user' | 'admin'
   is_active?: boolean
+  credits?: number; // <--- ADD THIS LINE
   created_at?: string
 }
 

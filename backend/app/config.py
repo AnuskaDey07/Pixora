@@ -54,6 +54,12 @@ class Settings(BaseSettings):
     # --- ML ---
     ml_stub_mode: bool = Field(default=True, alias="ML_STUB_MODE")
 
+    # --- Stripe ---
+    stripe_publishable_key: str = Field(default="", alias="STRIPE_PUBLISHABLE_KEY")
+    stripe_secret_key: str = Field(default="", alias="STRIPE_SECRET_KEY")
+    stripe_webhook_secret: str = Field(default="", alias="STRIPE_WEBHOOK_SECRET")
+    stripe_credits_per_dollar: int = Field(default=100, alias="STRIPE_CREDITS_PER_DOLLAR")
+
     @property
     def allowed_mimes_set(self) -> set[str]:
         return {m.strip() for m in self.allowed_image_mimes.split(",") if m.strip()}
