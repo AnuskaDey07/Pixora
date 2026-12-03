@@ -151,3 +151,25 @@ def nsfw_reject(user: User, image_id: str):
     db.session.delete(image)
     db.session.commit()
     return jsonify(deleted=True, id=str(iid))
+
+@admin_bp.get("/stats")
+@require_admin
+def admin_stats(user: User):
+    from sqlalchemy import func
+
+    total_users = db.session.query(func.count(User.id)).scalar() or 0
+    total_images = db.session.query(func.count(Image.id)).scalar() or 0
+    total_jobs = db.session.query(func.count(Job.id)).scalar() or 0
+    flagged_nsfw = (
+        db.session.query(func.count(Image.id))
+        .filter(Image.nsfw_flagged.is_(True))
+        .scalar()
+        or 0
+    )
+
+    return jsonify(
+        total_users=total_users,
+        total_images=total_images,
+        total_jobs=total_jobs,
+        flagged_nsfw=flagged_nsfw,
+    ), 200
