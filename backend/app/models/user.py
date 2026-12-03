@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, String
+from sqlalchemy import Boolean, DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
@@ -13,6 +13,7 @@ from app.models.base import TimestampMixin, UUIDMixin
 if TYPE_CHECKING:
     from app.models.image import Image
     from app.models.job import Job
+    from app.models.payment import Payment
 
 
 class User(UUIDMixin, TimestampMixin, db.Model):
@@ -23,11 +24,15 @@ class User(UUIDMixin, TimestampMixin, db.Model):
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="user", index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    credits: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     images: Mapped[list["Image"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"
     )
     jobs: Mapped[list["Job"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", lazy="selectin"
+    )
+    payments: Mapped[list["Payment"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"
     )
 
