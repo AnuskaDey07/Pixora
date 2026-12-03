@@ -22,7 +22,11 @@ def create_app() -> Flask:
         "max_overflow": 10,
     }
     app.config["MAX_CONTENT_LENGTH"] = settings.max_content_length_mb * 1024 * 1024
-
+    app.config["MAX_CONTENT_LENGTH"] = settings.max_content_length_mb * 1024 * 1024
+    app.config["STRIPE_PUBLISHABLE_KEY"] = settings.stripe_publishable_key
+    app.config["STRIPE_SECRET_KEY"] = settings.stripe_secret_key
+    app.config["STRIPE_WEBHOOK_SECRET"] = settings.stripe_webhook_secret
+    app.config["STRIPE_CREDITS_PER_DOLLAR"] = settings.stripe_credits_per_dollar
     db.init_app(app)
     migrate.init_app(app, db)
     jwt.init_app(app)
@@ -37,6 +41,7 @@ def create_app() -> Flask:
     from app.api.images import images_bp
     from app.api.jobs import jobs_bp
     from app.api.search import search_bp
+    from app.api.payments import payments_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
@@ -44,6 +49,7 @@ def create_app() -> Flask:
     app.register_blueprint(images_bp)
     app.register_blueprint(jobs_bp)
     app.register_blueprint(search_bp)
+    app.register_blueprint(payments_bp)
 
     @app.errorhandler(404)
     def _not_found(_):
