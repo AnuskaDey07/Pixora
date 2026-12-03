@@ -52,6 +52,7 @@ def _make() -> Celery:
             "app.tasks.detect.*":       {"queue": "ml"},
             "app.tasks.search.*":       {"queue": "ml"},
             "app.tasks.maintenance.*":  {"queue": "light"},
+            "app.tasks.emails.*":       {"queue": "light"},
             "app.tasks.generate.*":     {"queue": "gpu"},
         },
         task_soft_time_limit=600,
@@ -63,6 +64,7 @@ def _make() -> Celery:
             "app.tasks.generate",
             "app.tasks.search",
             "app.tasks.maintenance",
+            "app.tasks.emails",
         ),
         # ── Beat: periodic maintenance ──────────────────────
         beat_schedule={
