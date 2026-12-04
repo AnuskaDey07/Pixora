@@ -4,8 +4,9 @@ import { useAuthStore } from '@/stores/auth'
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior: (to) => (to.hash ? { el: to.hash } : { top: 0 }),
   routes: [
-    { path: '/', redirect: '/gallery' },
+    { path: '/', name: 'home', component: () => import('@/views/Home.vue'), meta: { public: true } },
     { path: '/login', name: 'login', component: () => import('@/views/Login.vue'), meta: { public: true } },
     { path: '/register', name: 'register', component: () => import('@/views/Register.vue'), meta: { public: true } },
     { path: '/gallery', name: 'gallery', component: () => import('@/views/Gallery.vue'), meta: { requiresUser: true } },
@@ -29,6 +30,8 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
+  // Signed-in users skip the landing page
+  if (to.name === 'home' && hasToken()) return { name: 'gallery' }
   if (to.meta.public) return true
   if (!hasToken()) return { name: 'login', query: { redirect: to.fullPath } }
 
