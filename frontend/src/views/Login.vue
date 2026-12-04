@@ -16,7 +16,7 @@ async function submit() {
   localError.value = null
   try {
     await auth.login(email.value, password.value)
-    const redirect = (route.query.redirect as string) || '/gallery'
+    const redirect = (route.query.redirect as string) || '/dashboard'
     router.push(redirect)
   } catch {
     localError.value = auth.error ?? 'login_failed'
