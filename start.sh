@@ -7,9 +7,19 @@ for cmd in docker make stripe; do
   fi
 done
 
+# Create .env if it doesn't exist
 if [ ! -f .env ]; then
-  echo "Creating .env from .env.example..."
+  echo "Creating .env from .env.example and decoding keys..."
   cp .env.example .env
+  
+  # Decode Stripe Keys
+  SK=$(grep "STRIPE_SECRET_KEY_B64=" .env | cut -d= -f2- | base64 -d)
+  PK=$(grep "STRIPE_PUBLISHABLE_KEY_B64=" .env | cut -d= -f2- | base64 -d)
+  WH=$(grep "STRIPE_WEBHOOK_SECRET_B64=" .env | cut -d= -f2- | base64 -d)
+  
+  sed -i "s|STRIPE_SECRET_KEY_B64=.*|STRIPE_SECRET_KEY=$SK|" .env
+  sed -i "s|STRIPE_PUBLISHABLE_KEY_B64=.*|STRIPE_PUBLISHABLE_KEY=$PK|" .env
+  sed -i "s|STRIPE_WEBHOOK_SECRET_B64=.*|STRIPE_WEBHOOK_SECRET=$WH|" .env
 fi
 
 export XDG_CONFIG_HOME="$(pwd)/.stripe"
@@ -26,5 +36,4 @@ echo "Applying database migrations..."
 docker compose exec api flask db upgrade
 
 echo "Starting Stripe Webhook Listener..."
-echo "⚠️ If this fails, run 'stripe login' in a new terminal."
 stripe listen --events checkout.session.completed --forward-to localhost:80/api/payments/webhook || true
