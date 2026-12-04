@@ -19,8 +19,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-950 text-slate-100">
+  <div class="min-h-screen text-slate-100" :class="{ 'lg:flex': !route.meta.public }">
     <Nav v-if="!route.meta.public" />
-    <RouterView />
+    <div class="min-w-0 flex-1">
+      <RouterView />
+    </div>
   </div>
 </template>
