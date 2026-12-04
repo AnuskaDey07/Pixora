@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useImagesStore } from '@/stores/images'
 import { useEditorStore, type EditorTool } from '@/stores/editor'
@@ -23,6 +23,11 @@ const editor = useEditorStore()
 const isFullScreen = ref(false)
 const zoomLevel = ref(1)
 const view = ref<'result' | 'original'>('result')
+const strip = ref<HTMLElement | null>(null)
+
+function scrollStrip(dir: number) {
+  strip.value?.scrollBy({ left: dir * 320, behavior: 'smooth' })
+}
 
 watch(isFullScreen, (val) => {
   if (!val) zoomLevel.value = 1
@@ -95,6 +100,12 @@ const hasOutput = computed(
 
 watch(() => editor.currentState.resultUrl, (u) => { if (u) view.value = 'result' })
 watch(() => editor.tool, () => { view.value = 'result' })
+watch(() => editor.imageId, async (id) => {
+  if (!id) return
+  await nextTick()
+  const el = strip.value?.querySelector(`[data-id="${id}"]`) as HTMLElement | null
+  el?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+})
 
 const validTools = allTools.map((t) => t.id as string)
 
@@ -255,20 +266,50 @@ async function downloadResult() {
         </div>
 
         <!-- Source picker -->
-        <div class="rounded-2xl border border-white/10 bg-surface-900/70 p-3">
-          <div class="mb-2 flex items-center justify-between px-1">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Your image</span>
-            <RouterLink to="/upload" class="text-xs text-brand-300 hover:text-brand-200">+ Upload new</RouterLink>
+        <div class="rounded-3xl border border-white/10 bg-surface-900/70 p-4 backdrop-blur">
+          <div class="mb-3 flex items-center justify-between gap-3 px-1">
+            <div class="min-w-0">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Your images</span>
+              <p class="truncate text-sm text-slate-200">{{ currentImage?.filename ?? 'Pick one to edit' }}</p>
+            </div>
+            <span class="shrink-0 rounded-full bg-white/5 px-2.5 py-1 text-xs text-slate-400">{{ images.items.length }}</span>
           </div>
-          <div v-if="images.items.length" class="flex gap-2 overflow-x-auto pb-1">
-            <button v-for="img in images.items" :key="img.id" @click="editor.setImage(img.id)"
-              class="h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition"
-              :class="editor.imageId === img.id ? 'border-brand-400' : 'border-transparent opacity-70 hover:opacity-100'"
-              :title="img.filename ?? img.id">
-              <img :src="img.thumb_url || undefined" class="h-full w-full object-cover" />
+
+          <div class="relative">
+            <div class="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-surface-900 to-transparent"></div>
+            <div class="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-surface-900 to-transparent"></div>
+            <button type="button" aria-label="Scroll left" @click="scrollStrip(-1)"
+              class="absolute left-0 top-1/2 z-20 hidden h-8 w-8 -translate-y-1/2 place-items-center rounded-full border border-white/15 bg-surface-950/90 text-white shadow-lg backdrop-blur transition hover:scale-110 hover:bg-white/10 sm:grid">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
             </button>
+            <button type="button" aria-label="Scroll right" @click="scrollStrip(1)"
+              class="absolute right-0 top-1/2 z-20 hidden h-8 w-8 -translate-y-1/2 place-items-center rounded-full border border-white/15 bg-surface-950/90 text-white shadow-lg backdrop-blur transition hover:scale-110 hover:bg-white/10 sm:grid">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
+            </button>
+
+            <div ref="strip" class="strip flex items-center gap-3 overflow-x-auto scroll-smooth px-8 py-3">
+              <RouterLink to="/upload"
+                class="group flex h-[76px] w-[76px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-white/20 text-slate-400 transition hover:border-brand-400 hover:bg-brand-400/10 hover:text-white">
+                <span class="grid h-7 w-7 place-items-center rounded-full bg-cta text-lg font-light leading-none text-white transition group-hover:scale-110">+</span>
+                <span class="text-[10px] font-medium">Upload</span>
+              </RouterLink>
+
+              <button v-for="img in images.items" :key="img.id" :data-id="img.id" @click="editor.setImage(img.id)"
+                :title="img.filename ?? img.id" :aria-pressed="editor.imageId === img.id"
+                class="relative h-[76px] w-[76px] shrink-0 rounded-2xl p-[3px] transition duration-200 ease-out"
+                :class="editor.imageId === img.id
+                  ? 'scale-110 bg-cta shadow-glow-md'
+                  : 'bg-white/5 opacity-70 hover:-translate-y-1 hover:scale-105 hover:opacity-100'">
+                <img :src="img.thumb_url || undefined" class="h-full w-full rounded-[13px] object-cover" />
+                <span v-if="editor.imageId === img.id"
+                  class="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-white text-brand-600 shadow">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                </span>
+              </button>
+
+              <p v-if="!images.items.length" class="px-2 text-sm text-slate-500">No images yet. Upload one to start.</p>
+            </div>
           </div>
-          <p v-else class="px-1 text-sm text-slate-500">No images yet. Upload one to start editing.</p>
         </div>
       </section>
 
@@ -439,3 +480,8 @@ async function downloadResult() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.strip { scrollbar-width: none; -ms-overflow-style: none; }
+.strip::-webkit-scrollbar { display: none; }
+</style>
