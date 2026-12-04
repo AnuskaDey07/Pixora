@@ -8,6 +8,7 @@ const router = useRouter()
 const name = computed(() => auth.user?.email?.split('@')[0] ?? 'profile')
 
 const links = [
+  { to: '/dashboard', label: 'Dashboard' },
   { to: '/gallery', label: 'Library' },
   { to: '/editor', label: 'Studio' },
   { to: '/search', label: 'Search' },
@@ -39,7 +40,7 @@ function handleLogout() {
   <!-- USER: sidebar -->
   <nav v-else aria-label="Main"
     class="flex flex-wrap items-center gap-3 border-b border-slate-800 bg-slate-900/60 p-4 backdrop-blur lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-5 lg:overflow-y-auto lg:border-b-0 lg:border-r">
-    <RouterLink to="/gallery" class="px-2 font-display text-2xl font-bold">Pixora</RouterLink>
+    <RouterLink to="/dashboard" class="px-2 font-display text-2xl font-bold">Pixora</RouterLink>
 
     <RouterLink to="/upload" class="rounded-xl bg-cta px-4 py-3 text-center text-sm font-semibold text-white">
       + Upload image

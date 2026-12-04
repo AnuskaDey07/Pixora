@@ -15,7 +15,7 @@ async function submit() {
   localError.value = null
   try {
     await auth.register(email.value, password.value)
-    router.push('/gallery')
+    router.push('/dashboard')
   } catch {
     localError.value = auth.error ?? 'register_failed'
   }
