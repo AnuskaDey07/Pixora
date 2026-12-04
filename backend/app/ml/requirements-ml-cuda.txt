@@ -1,19 +1,28 @@
 # CUDA ML dependencies — GPU hosts only.
-# Used by worker-gpu when deployed with a real NVIDIA GPU.
-# Installed INSTEAD of requirements-ml.txt, not alongside it.
 
 --extra-index-url https://download.pytorch.org/whl/cu121
 
 torch==2.5.1
 torchvision==0.20.1
 
-ultralytics==8.3.40
+ultralytics>=8.3.100
 opencv-python-headless==4.10.0.84
 numpy==2.1.3
 Pillow==10.4.0
+clip-anytorch
+setuptools
 
-# Diffusion stack — added now so the image is ready when models land
+# Diffusion stack
 diffusers==0.31.0
-transformers==4.46.0
+transformers==4.45.2
 accelerate==1.0.1
 safetensors==0.4.5
+
+# NSFW + AI Detection models
+timm==1.0.9
+nudenet==3.4.2
+onnxruntime==1.19.2
+rembg==2.0.59
+
+# Force redis to stay at a version compatible with Celery/kombu
+redis>=6.1.0
