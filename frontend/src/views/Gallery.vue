@@ -19,10 +19,10 @@ const canNext = computed(() => images.items.length === PAGE_SIZE)
 const name = computed(() => auth.user?.email?.split('@')[0] ?? '')
 
 const quick = [
-  { title: 'Text to image', text: 'Create from a prompt', bg: 'from-[#b5176b] to-[#6d28d9]' },
-  { title: 'Remove background', text: 'Cut out the subject', bg: 'from-[#075985] to-[#4338ca]' },
-  { title: 'Erase or replace', text: 'Generative fill on any area', bg: 'from-[#047857] to-[#0e7490]' },
-  { title: 'Check if AI-made', text: 'Run AI detection', bg: 'from-[#b45309] to-[#be185d]' },
+  { tool: 'generate', title: 'Text to image', text: 'Create from a prompt', bg: 'from-[#b5176b] to-[#6d28d9]' },
+  { tool: 'remove_bg', title: 'Remove background', text: 'Cut out the subject', bg: 'from-[#075985] to-[#4338ca]' },
+  { tool: 'inpaint', title: 'Erase or replace', text: 'Generative fill on any area', bg: 'from-[#047857] to-[#0e7490]' },
+  { tool: 'detect_ai', title: 'Check if AI-made', text: 'Run AI detection', bg: 'from-[#b45309] to-[#be185d]' },
 ]
 
 const jobNames: Record<string, string> = {
@@ -83,7 +83,7 @@ function findSimilar(id: string) {
     </header>
 
     <section aria-label="Quick actions" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <RouterLink v-for="q in quick" :key="q.title" to="/editor"
+      <RouterLink v-for="q in quick" :key="q.title" :to="{ name: 'editor', query: { tool: q.tool } }"
         class="rounded-2xl bg-gradient-to-br p-5 transition hover:-translate-y-0.5" :class="q.bg">
         <span class="block font-semibold">{{ q.title }}</span>
         <span class="mt-1 block text-sm text-white/80">{{ q.text }}</span>
