@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import Nav from '@/components/Nav.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const route = useRoute()
+const sidebar = computed(() => !route.meta.public && !auth.isAdmin)
 
 onMounted(() => {
   auth.bootstrap()
@@ -19,8 +20,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-950 text-slate-100">
+  <div class="min-h-screen text-slate-100" :class="{ 'lg:flex': sidebar }">
     <Nav v-if="!route.meta.public" />
-    <RouterView />
+    <div class="min-w-0 flex-1">
+      <RouterView />
+    </div>
   </div>
 </template>

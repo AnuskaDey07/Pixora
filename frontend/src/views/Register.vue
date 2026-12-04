@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import hero from '@/assets/hero.jpg'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -22,7 +23,14 @@ async function submit() {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center p-6">
+  <div class="grid min-h-screen lg:grid-cols-2">
+    <aside class="hidden flex-col justify-between gap-8 bg-[#1a0b3b] p-14 lg:flex">
+      <RouterLink to="/" class="font-display text-2xl font-bold">Pixora</RouterLink>
+      <h2 class="font-display text-5xl font-bold leading-tight">One studio for every image job.</h2>
+      <img :src="hero" alt="Painting of Lord Krishna holding a golden flute" class="w-full max-w-xl rounded-3xl" />
+      <p class="text-slate-300">Generate, erase, cut out, dehaze, detect and search.</p>
+    </aside>
+    <div class="flex items-center justify-center p-6">
     <div class="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/60 p-8">
       <h1 class="text-2xl font-bold">
         <span class="text-brand-400">Pixora</span>
@@ -61,7 +69,7 @@ async function submit() {
         <button
           type="submit"
           :disabled="auth.loading"
-          class="w-full rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+          class="w-full rounded-md bg-cta px-4 py-3 font-medium text-white hover:bg-brand-500 disabled:opacity-50"
         >{{ auth.loading ? 'Creating…' : 'Create account' }}</button>
       </form>
 
@@ -69,6 +77,7 @@ async function submit() {
         Already have an account?
         <RouterLink to="/login" class="text-brand-400 hover:underline">Sign in</RouterLink>
       </p>
+    </div>
     </div>
   </div>
 </template>
