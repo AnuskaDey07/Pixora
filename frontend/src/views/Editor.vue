@@ -133,50 +133,51 @@ async function run() {
   await editor.run()
 }
 
-async function downloadResult() {
-  if (!fullScreenUrl.value) return
+const activeTab = computed<'original' | 'result'>(() =>
+  view.value === 'original' || !hasOutput.value ? 'original' : 'result',
+)
 
+const activeUrl = computed<string | null>(() => {
+  if (activeTab.value === 'original') return originalUrl.value ?? null
+  return fullScreenUrl.value ?? originalUrl.value ?? null
+})
+
+const mimeExt: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
+
+async function downloadUrl(url: string | null | undefined, kind: 'original' | 'result') {
+  if (!url) return
   try {
-    // 1. Generate a dynamic filename
-    const originalName = currentImage.value?.filename?.split('.')[0] || 'image'
-    const toolName = editor.tool || 'result'
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+    const base = currentImage.value?.filename?.split('.')[0] || 'image'
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 
-    // 2. Determine the correct file extension from the URL
-    // MinIO URLs look like: http://localhost:9000/pixora-results/.../file.jpg?X-Amz-...
-    let extension = 'png' // Default fallback
+    let extension = (currentImage.value?.mime && mimeExt[currentImage.value.mime]) || 'png'
     try {
-      const url = new URL(fullScreenUrl.value)
-      const path = url.pathname
-      // Check if the path ends with .jpg, .jpeg, .webp, .png
-      const match = path.match(/\.(png|jpe?g|webp)$/i)
-      if (match) {
-        extension = match[1].toLowerCase()
-      }
-    } catch (e) {
-      console.warn("Could not parse extension from URL", e)
-    }
+      const match = new URL(url).pathname.match(/\.(png|jpe?g|webp)$/i)
+      if (match) extension = match[1].toLowerCase()
+    } catch { /* keep fallback */ }
 
-    // Example: beagle_convert_2026-11-27T10-30-00.jpg
-    const filename = `${originalName}_${toolName}_${timestamp}.${extension}`
+    const filename = kind === 'original'
+      ? `${base}_original.${extension}`
+      : `${base}_${editor.tool}_${stamp}.${extension}`
 
-    // 3. Fetch and download
-    const response = await fetch(fullScreenUrl.value)
+    const response = await fetch(url)
     const blob = await response.blob()
     const blobUrl = window.URL.createObjectURL(blob)
-
     const link = document.createElement('a')
     link.href = blobUrl
     link.download = filename
     document.body.appendChild(link)
     link.click()
-
     document.body.removeChild(link)
     window.URL.revokeObjectURL(blobUrl)
   } catch (error) {
-    console.error("Download failed:", error)
+    console.error('Download failed:', error)
+    window.open(url, '_blank')
   }
 }
+
+function downloadActive() { return downloadUrl(activeUrl.value, activeTab.value) }
+function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
 </script>
 
 <template>
@@ -213,12 +214,19 @@ async function downloadResult() {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="inline-flex rounded-full border border-white/10 bg-white/5 p-1 text-sm">
             <button @click="view = 'original'" class="rounded-full px-4 py-1.5 transition"
-              :class="!showingResult ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'">Original</button>
+              :class="activeTab === 'original' ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'">Original</button>
             <button @click="view = 'result'" class="rounded-full px-4 py-1.5 transition"
-              :class="showingResult ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'">Result</button>
+              :class="activeTab === 'result' ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'">Result</button>
           </div>
-          <button v-if="fullScreenUrl" @click="isFullScreen = true"
-            class="rounded-full border border-white/10 px-4 py-1.5 text-sm text-slate-200 hover:bg-white/10">Full screen</button>
+          <div class="flex items-center gap-2">
+            <button v-if="activeUrl" @click="downloadActive"
+              class="inline-flex items-center gap-1.5 rounded-full bg-cta px-4 py-1.5 text-sm font-medium text-white shadow-glow-sm transition hover:brightness-110">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+              Download {{ activeTab }}
+            </button>
+            <button v-if="activeUrl" @click="isFullScreen = true"
+              class="rounded-full border border-white/10 px-4 py-1.5 text-sm text-slate-200 hover:bg-white/10">Full screen</button>
+          </div>
         </div>
 
         <div class="relative flex min-h-[420px] items-center justify-center overflow-hidden rounded-3xl border border-white/10 bg-surface-950 p-4 lg:min-h-[560px]"
@@ -402,7 +410,7 @@ async function downloadResult() {
           <div class="mt-3 flex gap-2">
             <button v-if="fullScreenUrl" @click="downloadResult"
               class="flex-1 rounded-xl bg-white/10 py-2 text-sm font-medium text-white hover:bg-white/20">Download</button>
-            <button v-if="fullScreenUrl" @click="isFullScreen = true"
+            <button v-if="fullScreenUrl" @click="view = 'result'; isFullScreen = true"
               class="flex-1 rounded-xl border border-white/15 py-2 text-sm text-slate-200 hover:bg-white/10">View</button>
           </div>
         </div>
@@ -410,7 +418,7 @@ async function downloadResult() {
     </div>
   </div>
 
-  <div v-if="isFullScreen && fullScreenUrl" class="fixed inset-0 z-50 flex flex-col bg-surface-950/95 backdrop-blur-md">
+  <div v-if="isFullScreen && activeUrl" class="fixed inset-0 z-50 flex flex-col bg-surface-950/95 backdrop-blur-md">
     <!-- Top Bar -->
     <div class="flex items-center justify-between px-6 py-4">
       <!-- Left: Title -->
@@ -448,7 +456,7 @@ async function downloadResult() {
         </div>
         <!-- Action Buttons -->
         <div class="flex items-center px-2 h-full gap-1">
-          <button @click="downloadResult"
+          <button @click="downloadActive"
             class="flex items-center justify-center w-8 h-8 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white transition"
             title="Download Image">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -474,7 +482,7 @@ async function downloadResult() {
     <div
       class="flex-1 overflow-hidden relative flex items-center justify-center cursor-grab active:cursor-grabbing p-8 pb-16"
       @click="isFullScreen = false">
-      <img :src="fullScreenUrl"
+      <img :src="activeUrl!"
         class="max-h-full max-w-full object-contain transition-transform duration-75 ease-out rounded-sm"
         :style="{ transform: `scale(${zoomLevel})` }" @click.stop />
     </div>
