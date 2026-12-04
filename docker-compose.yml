@@ -109,6 +109,7 @@ services:
 
   worker-ml:
     <<: [*common-env, *backend-build-ml-cpu]
+    profiles: ["ml"]  
     container_name: pixora-worker-ml
     environment:
       HF_HOME: /home/appuser/.cache/huggingface
@@ -206,6 +207,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+      
+  mailpit:
+    image: axllent/mailpit
+    container_name: pixora-mailpit
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    networks: [pixora-net]
 
 volumes:
   postgres_data:
