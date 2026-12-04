@@ -3,32 +3,43 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useImagesStore } from '@/stores/images'
 import { useJobsStore } from '@/stores/jobs'
-import { similarSearch } from '@/api/search'
+import { useAuthStore } from '@/stores/auth'
 import ImageCard from '@/components/ImageCard.vue'
 
 const images = useImagesStore()
 const jobs = useJobsStore()
+const auth = useAuthStore()
 const router = useRouter()
 
 const PAGE_SIZE = 12
 const page = ref(0)
-const totalLoaded = ref(0)
 
-const hasMore = computed(() => images.items.length === PAGE_SIZE)
 const canPrev = computed(() => page.value > 0)
 const canNext = computed(() => images.items.length === PAGE_SIZE)
+const name = computed(() => auth.user?.email?.split('@')[0] ?? '')
+
+const quick = [
+  { title: 'Text to image', text: 'Create from a prompt', bg: 'from-[#b5176b] to-[#6d28d9]' },
+  { title: 'Remove background', text: 'Cut out the subject', bg: 'from-[#075985] to-[#4338ca]' },
+  { title: 'Erase or replace', text: 'Generative fill on any area', bg: 'from-[#047857] to-[#0e7490]' },
+  { title: 'Check if AI-made', text: 'Run AI detection', bg: 'from-[#b45309] to-[#be185d]' },
+]
+
+const jobNames: Record<string, string> = {
+  resize: 'Resize', convert: 'Format conversion', remove_bg: 'Background removal', inpaint: 'Erase or replace',
+  dehaze: 'Dehaze', generate: 'Text to image', img2img: 'Restyle', controlnet: 'Sketch guided',
+  detect_objects: 'Find objects', detect_ai: 'AI-made check', detect_nsfw: 'Safety check', embed: 'Search indexing',
+}
+const jobName = (t: string) => jobNames[t] ?? t
 
 async function loadPage() {
-  const offset = page.value * PAGE_SIZE
-  await images.refresh(PAGE_SIZE, offset)
+  await images.refresh(PAGE_SIZE, page.value * PAGE_SIZE)
 }
-
 function nextPage() {
   if (!canNext.value) return
   page.value += 1
   loadPage()
 }
-
 function prevPage() {
   if (!canPrev.value) return
   page.value -= 1
@@ -54,101 +65,98 @@ async function resize(id: string, width: number, height: number) {
   await loadPage()
 }
 
-async function findSimilar(id: string) {
-  try {
-    await similarSearch(id, 1)
-  } catch {
-    // ignore
-  }
-  router.push({ name: 'search' })
+function findSimilar(id: string) {
+  router.push({ name: 'search', query: { similar: id } })
 }
 </script>
 
 <template>
-  <div class="mx-auto max-w-6xl px-6 py-8">
-    <div class="mb-6 flex items-center justify-between">
+  <div class="mx-auto max-w-7xl space-y-8 px-6 py-8">
+    <header class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold">Your gallery</h1>
-        <p class="text-sm text-slate-400">
-          Page {{ page + 1 }}
-          <span v-if="images.items.length">· {{ images.items.length }} shown</span>
-        </p>
+        <h1 class="font-display text-3xl font-semibold">Good to see you, {{ name }}</h1>
+        <p class="mt-1 text-sm text-slate-300">Pick an image to edit, or start something new.</p>
       </div>
-      <RouterLink to="/upload" class="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-500">
-        Upload image
+      <RouterLink to="/search" class="flex h-12 w-full items-center rounded-xl border border-slate-700 bg-slate-900 px-4 text-sm text-slate-300 sm:w-80">
+        Describe an image to find it
       </RouterLink>
-    </div>
+    </header>
 
-    <div v-if="images.loading && images.items.length === 0" class="text-slate-500">Loading…</div>
+    <section aria-label="Quick actions" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <RouterLink v-for="q in quick" :key="q.title" to="/editor"
+        class="rounded-2xl bg-gradient-to-br p-5 transition hover:-translate-y-0.5" :class="q.bg">
+        <span class="block font-semibold">{{ q.title }}</span>
+        <span class="mt-1 block text-sm text-white/80">{{ q.text }}</span>
+      </RouterLink>
+    </section>
 
-    <div v-else-if="images.items.length === 0 && page === 0" class="rounded-lg border border-dashed border-slate-800 p-12 text-center">
-      <p class="text-slate-400">No images yet.</p>
-      <RouterLink to="/upload" class="mt-2 inline-block text-brand-400 hover:underline">Upload your first image →</RouterLink>
-    </div>
-
-    <div v-else-if="images.items.length === 0" class="rounded-lg border border-dashed border-slate-800 p-12 text-center">
-      <p class="text-slate-400">Nothing on this page.</p>
-      <button @click="prevPage" class="mt-2 text-brand-400 hover:underline">← Previous page</button>
-    </div>
-
-    <div v-else class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-      <div v-for="img in images.items" :key="img.id" class="space-y-2">
-        <ImageCard :image="img" @delete="handleDelete" />
-        <div class="flex gap-2">
-          <RouterLink
-            :to="{ name: 'editor', query: { image: img.id } }"
-            class="flex-1 rounded-md border border-slate-700 px-2 py-1.5 text-center text-xs text-slate-300 hover:border-brand-500 hover:text-white"
-          >Edit</RouterLink>
-          <button
-            @click="findSimilar(img.id)"
-            class="flex-1 rounded-md border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:border-brand-500 hover:text-white"
-          >Similar</button>
+    <div class="flex flex-col gap-8 xl:flex-row xl:items-start">
+      <section class="min-w-0 flex-1 space-y-5">
+        <div class="flex items-center justify-between">
+          <h2 class="font-display text-xl font-semibold">
+            Your images
+            <span v-if="images.items.length" class="ml-2 text-sm font-normal text-slate-400">page {{ page + 1 }}</span>
+          </h2>
+          <RouterLink to="/upload" class="rounded-xl bg-cta px-4 py-3 text-sm font-semibold text-white">Upload image</RouterLink>
         </div>
-        <button
-          @click="resize(img.id, 256, 256)"
-          class="w-full rounded-md border border-slate-700 px-3 py-1 text-xs text-slate-400 hover:border-brand-500 hover:text-white"
-        >Resize 256×256</button>
-      </div>
-    </div>
 
-    <!-- Pagination controls -->
-    <div v-if="images.items.length > 0" class="mt-6 flex items-center justify-center gap-3">
-      <button
-        @click="prevPage"
-        :disabled="!canPrev"
-        class="rounded-md border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-40"
-      >← Previous</button>
-      <span class="text-sm text-slate-500">Page {{ page + 1 }}</span>
-      <button
-        @click="nextPage"
-        :disabled="!canNext"
-        class="rounded-md border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-40"
-      >Next →</button>
-    </div>
+        <p v-if="images.loading && images.items.length === 0" class="text-slate-400">Loading…</p>
 
-    <!-- Recent jobs -->
-    <div v-if="jobs.items.length > 0" class="mt-10">
-      <h2 class="mb-3 text-sm uppercase tracking-wide text-slate-500">Recent jobs</h2>
-      <div class="space-y-2">
-        <div
-          v-for="job in jobs.items.slice(0, 8)"
-          :key="job.id"
-          class="flex items-center justify-between rounded-md border border-slate-800 bg-slate-900/50 px-4 py-2 text-sm"
-        >
-          <div class="flex items-center gap-3">
-            <span class="font-mono text-xs text-slate-400">{{ job.type }}</span>
-            <span
-              class="rounded-full px-2 py-0.5 text-xs"
+        <div v-else-if="images.items.length === 0 && page === 0"
+          class="rounded-2xl border-2 border-dashed border-slate-700 p-14 text-center">
+          <p class="text-lg font-semibold">No images yet</p>
+          <p class="mt-1 text-sm text-slate-400">Upload a PNG, JPEG or WebP to get started.</p>
+          <RouterLink to="/upload" class="mt-5 inline-block rounded-xl bg-cta px-6 py-3 font-semibold text-white">Upload your first image</RouterLink>
+        </div>
+
+        <div v-else-if="images.items.length === 0" class="rounded-2xl border-2 border-dashed border-slate-700 p-14 text-center">
+          <p class="text-slate-300">Nothing on this page.</p>
+          <button @click="prevPage" class="mt-3 text-brand-400 hover:underline">← Previous page</button>
+        </div>
+
+        <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          <ImageCard v-for="img in images.items" :key="img.id" :image="img" @delete="handleDelete">
+            <div class="flex gap-2">
+              <RouterLink :to="{ name: 'editor', query: { image: img.id } }"
+                class="flex-1 rounded-xl bg-violet-800/70 py-3 text-center text-sm font-semibold hover:bg-violet-700">Edit</RouterLink>
+              <button @click="findSimilar(img.id)"
+                class="flex-1 rounded-xl border border-slate-700 py-3 text-sm hover:border-brand-500">Similar</button>
+            </div>
+            <button @click="resize(img.id, 256, 256)"
+              class="w-full rounded-xl border border-slate-800 py-2.5 text-xs text-slate-300 hover:border-brand-500">Quick resize 256×256</button>
+          </ImageCard>
+        </div>
+
+        <div v-if="images.items.length > 0" class="flex items-center justify-center gap-3 pt-2">
+          <button @click="prevPage" :disabled="!canPrev"
+            class="rounded-xl border border-slate-700 px-5 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-40">← Previous</button>
+          <span class="text-sm text-slate-400">Page {{ page + 1 }}</span>
+          <button @click="nextPage" :disabled="!canNext"
+            class="rounded-xl border border-slate-700 px-5 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-40">Next →</button>
+        </div>
+      </section>
+
+      <aside v-if="jobs.items.length > 0" aria-label="Activity"
+        class="w-full shrink-0 rounded-2xl border border-slate-800 bg-slate-900 p-5 xl:w-80">
+        <h2 class="mb-3 font-display text-lg font-semibold">Activity</h2>
+        <ul>
+          <li v-for="job in jobs.items.slice(0, 8)" :key="job.id"
+            class="flex items-center gap-3 border-t border-slate-800 py-3 first:border-t-0">
+            <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full"
               :class="{
-                'bg-amber-500/20 text-amber-300': job.status === 'pending' || job.status === 'running',
-                'bg-emerald-500/20 text-emerald-300': job.status === 'done',
-                'bg-rose-500/20 text-rose-300': job.status === 'failed' || job.status === 'timeout',
-              }"
-            >{{ job.status }}</span>
-          </div>
-          <a v-if="job.result_url" :href="job.result_url" target="_blank" class="text-xs text-brand-400 hover:underline">open result</a>
-        </div>
-      </div>
+                'bg-amber-400': job.status === 'pending' || job.status === 'running',
+                'bg-emerald-400': job.status === 'done',
+                'bg-rose-400': job.status === 'failed' || job.status === 'timeout',
+              }" />
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-semibold">{{ jobName(job.type) }}</span>
+              <span class="block text-xs capitalize text-slate-400">{{ job.status }}</span>
+            </span>
+            <a v-if="job.result_url" :href="job.result_url" target="_blank" rel="noopener"
+              class="p-2 text-sm text-brand-400 hover:underline">Open</a>
+          </li>
+        </ul>
+      </aside>
     </div>
   </div>
 </template>

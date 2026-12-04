@@ -20,19 +20,12 @@ const route = useRoute()
 const images = useImagesStore()
 const editor = useEditorStore()
 
-// State variables
 const isFullScreen = ref(false)
 const zoomLevel = ref(1)
-const panX = ref(0)
-const panY = ref(0)
+const view = ref<'result' | 'original'>('result')
 
-// Reset zoom when the modal closes
 watch(isFullScreen, (val) => {
-  if (!val) {
-    zoomLevel.value = 1
-    panX.value = 0
-    panY.value = 0
-  }
+  if (!val) zoomLevel.value = 1
 })
 
 function handleZoom(e: Event) {
@@ -40,26 +33,48 @@ function handleZoom(e: Event) {
   zoomLevel.value = parseInt(target.value) / 100
 }
 
-const tools: { id: EditorTool; label: string; group: string }[] = [
-  { id: 'resize', label: 'Resize', group: 'Basic' },
-  { id: 'convert', label: 'Convert format', group: 'Basic' },
-  { id: 'remove_bg', label: 'Remove background', group: 'Edit' },
-  { id: 'inpaint', label: 'Inpaint / erase', group: 'Edit' },
-  { id: 'img2img', label: 'Image to image', group: 'Generate' },
-  { id: 'generate', label: 'Text to image', group: 'Generate' },
-  { id: 'controlnet', label: 'Sketch guided', group: 'Generate' },
-  { id: 'detect_nsfw', label: 'Detect NSFW', group: 'Detect' },
-  { id: 'detect_ai', label: 'Detect AI', group: 'Detect' },
-  { id: 'detect_objects', label: 'Detect objects', group: 'Detect' },
-  { id: 'embed', label: 'Embed (CLIP)', group: 'Search' },
-  { id: 'dehaze', label: 'Dehaze', group: 'Edit' },
+interface ToolInfo { id: EditorTool; label: string; hint: string }
+interface ToolGroup { name: string; dot: string; tools: ToolInfo[] }
+
+const groups: ToolGroup[] = [
+  {
+    name: 'Create', dot: 'bg-brand-400',
+    tools: [
+      { id: 'generate', label: 'Text to image', hint: 'Create a brand new image from a description.' },
+      { id: 'img2img', label: 'Restyle', hint: 'Transform your image using a prompt.' },
+      { id: 'controlnet', label: 'Sketch guided', hint: 'Generate while keeping the structure of your sketch.' },
+    ],
+  },
+  {
+    name: 'Edit', dot: 'bg-violet-400',
+    tools: [
+      { id: 'inpaint', label: 'Erase or replace', hint: 'Remove or replace part of the image with a prompt.' },
+      { id: 'remove_bg', label: 'Remove background', hint: 'Cut out the subject in one click.' },
+      { id: 'dehaze', label: 'Dehaze', hint: 'Clear fog and haze from a photo.' },
+      { id: 'resize', label: 'Resize', hint: 'Set exact pixel dimensions.' },
+      { id: 'convert', label: 'Convert format', hint: 'Save as PNG, JPEG or WebP.' },
+    ],
+  },
+  {
+    name: 'Analyze', dot: 'bg-cyan-400',
+    tools: [
+      { id: 'detect_ai', label: 'AI-made check', hint: 'Find out whether this image was AI generated.' },
+      { id: 'detect_nsfw', label: 'Safety check', hint: 'Look for sensitive content.' },
+      { id: 'detect_objects', label: 'Find objects', hint: 'Label what is in the picture.' },
+      { id: 'embed', label: 'Index for search', hint: 'Make this image findable by description.' },
+    ],
+  },
 ]
+
+const allTools = groups.flatMap((g) => g.tools)
+const toolInfo = computed(() => allTools.find((t) => t.id === editor.tool) ?? allTools[0])
 
 const currentImage = computed(() =>
   editor.imageId ? images.items.find((i) => i.id === editor.imageId) : null,
 )
 
 const hasImage = computed(() => !!editor.imageId)
+const originalUrl = computed(() => currentImage.value?.original_url || currentImage.value?.thumb_url || undefined)
 
 const detectionMeta = computed<ObjectResult | null>(() => {
   const meta = editor.currentState.resultMeta
@@ -72,11 +87,24 @@ const fullScreenUrl = computed(() => {
   if (detectionMeta.value) return currentImage.value?.original_url || currentImage.value?.thumb_url
   return null
 })
+
+const showingResult = computed(() => view.value === 'result' && !!editor.currentState.resultUrl)
+const hasOutput = computed(
+  () => !!editor.currentState.resultUrl || !!detectionMeta.value || !!editor.currentState.resultMeta,
+)
+
+watch(() => editor.currentState.resultUrl, (u) => { if (u) view.value = 'result' })
+watch(() => editor.tool, () => { view.value = 'result' })
+
+const validTools = allTools.map((t) => t.id as string)
+
 onMounted(async () => {
   if (images.items.length === 0) await images.refresh()
   const qid = route.query.image as string | undefined
   if (qid) editor.setImage(qid)
   else if (images.items[0]) editor.setImage(images.items[0].id)
+  const qt = route.query.tool as string | undefined
+  if (qt && validTools.includes(qt)) editor.setTool(qt as EditorTool)
 })
 
 async function run() {
@@ -130,269 +158,206 @@ async function downloadResult() {
 </script>
 
 <template>
-  <div class="relative min-h-screen">
-    <!-- Ambient Glow Background -->
-    <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-glow pointer-events-none"></div>
-
-    <div class="relative mx-auto max-w-7xl px-6 py-10">
-      <!-- Header -->
-      <div class="mb-8">
-        <h1 class="text-3xl font-bold tracking-tight">Studio</h1>
-        <p class="mt-1 text-sm text-slate-400">Select a tool, adjust parameters, and let the AI do the work.</p>
+  <div class="mx-auto max-w-[1500px] px-4 py-6 sm:px-6">
+    <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 class="font-display text-3xl font-bold tracking-tight text-white">Studio</h1>
+        <p class="mt-1 text-sm text-slate-400">Pick a tool, tune it, press run.</p>
       </div>
+      <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-300">
+        {{ editor.runningCount }} of 3 jobs running
+      </span>
+    </div>
 
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-[300px_1fr]">
-
-        <!-- Sidebar -->
-        <aside class="glass-panel rounded-2xl p-5 h-fit">
-          <div class="flex items-center justify-between mb-4">
-            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tools</h2>
-            <span
-              class="text-[10px] font-mono px-2 py-1 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-              {{ editor.runningCount }} / 3 Active
-            </span>
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-[230px_minmax(0,1fr)_320px]">
+      <!-- Tools -->
+      <aside class="h-fit rounded-3xl border border-white/10 bg-surface-900/70 p-4 backdrop-blur">
+        <div v-for="g in groups" :key="g.name" class="mb-4 last:mb-0">
+          <div class="mb-2 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <span class="h-2 w-2 rounded-full" :class="g.dot"></span>{{ g.name }}
           </div>
+          <button v-for="t in g.tools" :key="t.id" @click="editor.setTool(t.id)"
+            class="mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition"
+            :class="editor.tool === t.id ? 'bg-cta text-white shadow-glow-sm' : 'text-slate-300 hover:bg-white/5 hover:text-white'">
+            <span class="font-medium">{{ t.label }}</span>
+            <span v-if="editor.activeJobs[t.id]?.busy"
+              class="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"></span>
+          </button>
+        </div>
+      </aside>
 
-          <div class="space-y-5">
-            <div v-for="group in ['Basic', 'Edit', 'Generate', 'Detect', 'Search']" :key="group">
-              <div class="mb-2 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">{{ group }}</div>
-
-              <button v-for="t in tools.filter((x) => x.group === group)" :key="t.id" @click="editor.setTool(t.id)"
-                class="flex items-center justify-between w-full rounded-xl px-3 py-2.5 mb-1 text-left text-sm transition-all duration-200 group"
-                :class="editor.tool === t.id ? 'bg-indigo-600 text-white shadow-glow-sm' : 'text-slate-300 hover:bg-white/5 hover:text-white'">
-                <span class="font-medium">{{ t.label }}</span>
-                <span v-if="editor.activeJobs[t.id]?.busy"
-                  class="animate-spin h-4 w-4 border-2 border-white/30 border-t-white rounded-full"></span>
-              </button>
-            </div>
+      <!-- Canvas -->
+      <section class="min-w-0 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="inline-flex rounded-full border border-white/10 bg-white/5 p-1 text-sm">
+            <button @click="view = 'original'" class="rounded-full px-4 py-1.5 transition"
+              :class="!showingResult ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'">Original</button>
+            <button @click="view = 'result'" class="rounded-full px-4 py-1.5 transition"
+              :class="showingResult ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'">Result</button>
           </div>
+          <button v-if="fullScreenUrl" @click="isFullScreen = true"
+            class="rounded-full border border-white/10 px-4 py-1.5 text-sm text-slate-200 hover:bg-white/10">Full screen</button>
+        </div>
 
-          <div class="mt-8 pt-5 border-t border-white/5">
-            <label class="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">Source
-              Image</label>
-            <select :value="editor.imageId ?? ''"
-              @change="(e) => editor.setImage((e.target as HTMLSelectElement).value || null)"
-              class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-200 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all">
-              <option value="">— Select an image —</option>
-              <option v-for="img in images.items" :key="img.id" :value="img.id">
-                {{ img.filename ?? img.id.slice(0, 8) }}
-              </option>
-            </select>
-          </div>
-        </aside>
+        <div class="relative flex min-h-[420px] items-center justify-center overflow-hidden rounded-3xl border border-white/10 bg-surface-950 p-4 lg:min-h-[560px]"
+          style="background-image: radial-gradient(rgba(255,255,255,0.07) 1px, transparent 1px); background-size: 22px 22px">
+          <img v-if="showingResult" :src="editor.currentState.resultUrl!"
+            class="max-h-[520px] max-w-full cursor-pointer rounded-xl object-contain" @click="isFullScreen = true" />
 
-        <!-- Main Content -->
-        <section class="space-y-6">
-
-          <!-- Params Panel -->
-          <div class="glass-panel rounded-2xl p-6">
-            <div class="flex items-center justify-between mb-5">
-              <h2 class="text-sm font-semibold text-slate-200">Parameters</h2>
-              <span class="text-xs text-slate-500 capitalize">{{ editor.tool.replace('_', ' ') }}</span>
-            </div>
-
-            <div class="grid grid-cols-2 gap-4">
-              <!-- Resize -->
-              <template v-if="editor.tool === 'resize'">
-                <label class="text-sm">
-                  <span class="text-slate-400 mb-1 block">Width</span>
-                  <input type="number" v-model.number="editor.params.width as number"
-                    class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all" />
-                </label>
-                <label class="text-sm">
-                  <span class="text-slate-400 mb-1 block">Height</span>
-                  <input type="number" v-model.number="editor.params.height as number"
-                    class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all" />
-                </label>
-              </template>
-
-              <!-- Convert -->
-              <template v-else-if="editor.tool === 'convert'">
-                <label class="text-sm col-span-2">
-                  <span class="text-slate-400 mb-1 block">Format</span>
-                  <select v-model="editor.params.format as string"
-                    class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all">
-                    <option>PNG</option>
-                    <option>JPEG</option>
-                    <option>WEBP</option>
-                  </select>
-                </label>
-              </template>
-
-              <!-- Detect Objects Params -->
-              <template v-else-if="editor.tool === 'detect_objects'">
-                <label class="text-sm col-span-2">
-                  <span class="text-slate-400 mb-1 block">Confidence Threshold</span>
-                  <input type="number" step="0.05" min="0.01" max="1"
-                    v-model.number="editor.params.confidence_threshold as number"
-                    class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all" />
-                </label>
-              </template>
-
-              <!-- Generate / Img2Img / Inpaint / Controlnet -->
-              <template v-else-if="['generate', 'img2img', 'inpaint', 'controlnet'].includes(editor.tool)">
-                <label class="text-sm col-span-2">
-                  <span class="text-slate-400 mb-1 block">Prompt</span>
-                  <textarea v-model="editor.params.prompt as string" rows="3"
-                    class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all"></textarea>
-                </label>
-                <template v-if="editor.tool === 'generate'">
-                  <label class="text-sm">
-                    <span class="text-slate-400 mb-1 block">Width</span>
-                    <input type="number" v-model.number="editor.params.width as number"
-                      class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all" />
-                  </label>
-                  <label class="text-sm">
-                    <span class="text-slate-400 mb-1 block">Height</span>
-                    <input type="number" v-model.number="editor.params.height as number"
-                      class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all" />
-                  </label>
-                </template>
-                <template v-if="editor.tool === 'img2img'">
-                  <label class="text-sm">
-                    <span class="text-slate-400 mb-1 block">Strength (0–1)</span>
-                    <input type="number" step="0.05" min="0" max="1" v-model.number="editor.params.strength as number"
-                      class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all" />
-                  </label>
-                </template>
-                <template v-if="editor.tool === 'controlnet'">
-                  <label class="text-sm">
-                    <span class="text-slate-400 mb-1 block">Control strength</span>
-                    <input type="number" step="0.1" v-model.number="editor.params.control_strength as number"
-                      class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all" />
-                  </label>
-                </template>
-              </template>
-
-              <!-- Dehaze -->
-              <template v-else-if="editor.tool === 'dehaze'">
-                <label class="text-sm col-span-2">
-                  <span class="text-slate-400 mb-1 block">Scene</span>
-                  <select v-model="editor.params.dataset as string"
-                    class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all">
-                    <option value="OTS">Outdoor (OTS)</option>
-                    <option value="ohaze">O-HAZE</option>
-                    <option value="densehaze">Dense haze</option>
-                    <option value="ITS">Indoor (ITS, needs size L)</option>
-                  </select>
-                </label>
-                <label class="text-sm col-span-2">
-                  <span class="text-slate-400 mb-1 block">Model size</span>
-                  <select v-model="editor.params.size as string"
-                    class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all">
-                    <option value="B">B (faster)</option>
-                    <option value="L">L (higher quality, slower)</option>
-                  </select>
-                </label>
-                <p class="col-span-2 text-xs text-slate-500">
-                  Indoor (ITS) needs size L. The others work with B.
-                </p>
-              </template>
-
-              <!-- Detection / Embed -->
-              <template v-else>
-                <div class="col-span-2 rounded-xl border border-dashed border-white/10 p-4 text-center">
-                  <p class="text-sm text-slate-500">No parameters required for this tool.</p>
-                </div>
-              </template>
-            </div>
-
-            <!-- Action Buttons -->
-            <div class="mt-6 flex items-center gap-3">
-              <button v-if="!editor.currentState.busy" @click="run" :disabled="!hasImage && editor.tool !== 'generate'"
-                class="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-glow-md hover:bg-indigo-500 hover:shadow-glow-lg disabled:opacity-50 disabled:shadow-none transition-all duration-200">
-                Run Tool
-              </button>
-
-              <button v-if="editor.currentState.busy" @click="editor.cancel(editor.tool)"
-                class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-6 py-2.5 text-sm font-semibold text-rose-400 hover:bg-rose-500/20 transition-all duration-200">
-                Cancel
-              </button>
-
-              <span v-if="editor.currentState.busy" class="text-xs text-slate-400 flex items-center gap-2">
-                <span class="animate-pulse h-2 w-2 bg-indigo-400 rounded-full"></span>
-                {{ editor.currentState.job?.status ?? 'starting' }}...
-              </span>
-            </div>
-          </div>
-
-          <!-- Preview Grid -->
-          <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-
-            <!-- Source Panel -->
-            <div class="glass-panel rounded-2xl p-4">
-              <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Source</h3>
-              <div
-                class="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-surface-950 border border-white/5">
-                <img v-if="currentImage" :src="currentImage.original_url || currentImage.thumb_url || undefined"
-                  class="max-h-full max-w-full object-contain" />
-                <p v-else class="text-sm text-slate-600">No image selected</p>
-              </div>
-            </div>
-
-            <!-- Result Panel -->
-            <div class="glass-panel rounded-2xl p-4">
-              <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Result</h3>
-              <div
-                class="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-surface-950 border border-white/5">
-
-                <img v-if="editor.currentState.resultUrl" :src="editor.currentState.resultUrl"
-                  class="max-h-full max-w-full object-contain cursor-pointer hover:opacity-90 transition-all duration-300"
-                  @click="isFullScreen = true" />
-
-                <!-- Object Detection Overlay -->
-                <div v-else-if="detectionMeta && currentImage" class="relative inline-block max-h-full">
-                  <img :src="currentImage.original_url || currentImage.thumb_url || undefined"
-                    class="block max-h-full w-auto max-w-full object-contain cursor-pointer hover:opacity-90 transition-all"
-                    @click="isFullScreen = true" />
-                  <svg class="absolute inset-0 w-full h-full pointer-events-none overflow-visible" viewBox="0 0 100 100"
-                    preserveAspectRatio="none">
-                    <rect v-for="(obj, i) in detectionMeta.objects" :key="i"
-                      :x="(obj.bbox[0] / detectionMeta.image_width) * 100"
-                      :y="(obj.bbox[1] / detectionMeta.image_height) * 100"
-                      :width="((obj.bbox[2] - obj.bbox[0]) / detectionMeta.image_width) * 100"
-                      :height="((obj.bbox[3] - obj.bbox[1]) / detectionMeta.image_height) * 100"
-                      fill="rgba(99, 102, 241, 0.1)" stroke="rgba(99, 102, 241, 1)" stroke-width="0.8" />
-                  </svg>
-                </div>
-
-                <!-- JSON Fallback -->
-                <pre v-else-if="editor.currentState.resultMeta"
-                  class="max-h-full overflow-auto p-4 text-xs text-indigo-300 font-mono">{{
-                    JSON.stringify(editor.currentState.resultMeta, null, 2) }}</pre>
-
-                <p v-else class="text-sm text-slate-600">Awaiting execution</p>
-              </div>
-
-              <!-- Object labels -->
-              <div v-if="detectionMeta?.objects && detectionMeta.objects.length > 0"
-                class="mt-4 flex flex-wrap gap-2 justify-center">
-                <span v-for="(obj, i) in detectionMeta?.objects || []" :key="'pill-' + i"
-                  class="px-3 py-1 bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-[10px] font-bold uppercase rounded-full tracking-wider shadow-sm">
-                  {{ obj.label }} {{ Math.round(obj.confidence * 100) }}%
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Error Display -->
-          <div v-if="editor.currentState.error"
-            class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-400 flex items-center gap-3">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="12" y1="8" x2="12" y2="12"></line>
-              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          <div v-else-if="detectionMeta && currentImage && view === 'result'" class="relative inline-block max-h-[520px]">
+            <img :src="originalUrl" class="block max-h-[520px] w-auto max-w-full cursor-pointer rounded-xl object-contain"
+              @click="isFullScreen = true" />
+            <svg class="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100"
+              preserveAspectRatio="none">
+              <rect v-for="(obj, i) in detectionMeta.objects" :key="i"
+                :x="(obj.bbox[0] / detectionMeta.image_width) * 100"
+                :y="(obj.bbox[1] / detectionMeta.image_height) * 100"
+                :width="((obj.bbox[2] - obj.bbox[0]) / detectionMeta.image_width) * 100"
+                :height="((obj.bbox[3] - obj.bbox[1]) / detectionMeta.image_height) * 100"
+                fill="rgba(200, 30, 122, 0.12)" stroke="rgba(34, 211, 238, 1)" stroke-width="0.8" />
             </svg>
-            {{ editor.currentState.error }}
           </div>
 
-        </section>
-      </div>
+          <pre v-else-if="editor.currentState.resultMeta && view === 'result'"
+            class="max-h-[520px] w-full overflow-auto rounded-xl bg-black/30 p-4 font-mono text-xs text-cyan-200">{{
+              JSON.stringify(editor.currentState.resultMeta, null, 2) }}</pre>
+
+          <img v-else-if="originalUrl" :src="originalUrl" class="max-h-[520px] max-w-full rounded-xl object-contain"
+            :class="editor.currentState.busy ? 'opacity-40' : ''" />
+
+          <p v-else class="text-sm text-slate-500">
+            {{ editor.tool === 'generate' ? 'Describe an image on the right and press Run.' : 'Choose an image below to begin.' }}
+          </p>
+
+          <div v-if="editor.currentState.busy"
+            class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-950/50 text-white">
+            <span class="h-8 w-8 animate-spin rounded-full border-4 border-white/20 border-t-brand-400"></span>
+            <span class="text-sm font-medium">Working… {{ editor.currentState.job?.status ?? 'starting' }}</span>
+          </div>
+        </div>
+
+        <div v-if="detectionMeta?.objects && detectionMeta.objects.length > 0" class="flex flex-wrap gap-2">
+          <span v-for="(obj, i) in detectionMeta.objects" :key="'pill-' + i"
+            class="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-cyan-200">
+            {{ obj.label }} {{ Math.round(obj.confidence * 100) }}%
+          </span>
+        </div>
+
+        <!-- Source picker -->
+        <div class="rounded-2xl border border-white/10 bg-surface-900/70 p-3">
+          <div class="mb-2 flex items-center justify-between px-1">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Your image</span>
+            <RouterLink to="/upload" class="text-xs text-brand-300 hover:text-brand-200">+ Upload new</RouterLink>
+          </div>
+          <div v-if="images.items.length" class="flex gap-2 overflow-x-auto pb-1">
+            <button v-for="img in images.items" :key="img.id" @click="editor.setImage(img.id)"
+              class="h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition"
+              :class="editor.imageId === img.id ? 'border-brand-400' : 'border-transparent opacity-70 hover:opacity-100'"
+              :title="img.filename ?? img.id">
+              <img :src="img.thumb_url || undefined" class="h-full w-full object-cover" />
+            </button>
+          </div>
+          <p v-else class="px-1 text-sm text-slate-500">No images yet. Upload one to start editing.</p>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <aside class="flex h-fit flex-col gap-4 rounded-3xl border border-white/10 bg-surface-900/70 p-5 backdrop-blur">
+        <div>
+          <h2 class="font-display text-xl font-bold text-white">{{ toolInfo.label }}</h2>
+          <p class="mt-1 text-sm text-slate-400">{{ toolInfo.hint }}</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <template v-if="editor.tool === 'resize'">
+            <label class="text-sm"><span class="mb-1 block text-slate-400">Width</span>
+              <input type="number" v-model.number="editor.params.width as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
+            <label class="text-sm"><span class="mb-1 block text-slate-400">Height</span>
+              <input type="number" v-model.number="editor.params.height as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
+          </template>
+
+          <template v-else-if="editor.tool === 'convert'">
+            <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Format</span>
+              <select v-model="editor.params.format as string" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition">
+                <option>PNG</option><option>JPEG</option><option>WEBP</option>
+              </select></label>
+          </template>
+
+          <template v-else-if="editor.tool === 'detect_objects'">
+            <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Minimum confidence (0.01 to 1)</span>
+              <input type="number" step="0.05" min="0.01" max="1"
+                v-model.number="editor.params.confidence_threshold as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
+          </template>
+
+          <template v-else-if="['generate', 'img2img', 'inpaint', 'controlnet'].includes(editor.tool)">
+            <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Describe it</span>
+              <textarea v-model="editor.params.prompt as string" rows="5" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition"></textarea></label>
+            <template v-if="editor.tool === 'generate'">
+              <label class="text-sm"><span class="mb-1 block text-slate-400">Width</span>
+                <input type="number" v-model.number="editor.params.width as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
+              <label class="text-sm"><span class="mb-1 block text-slate-400">Height</span>
+                <input type="number" v-model.number="editor.params.height as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
+            </template>
+            <label v-if="editor.tool === 'img2img'" class="col-span-2 text-sm">
+              <span class="mb-1 block text-slate-400">Strength (0 to 1)</span>
+              <input type="number" step="0.05" min="0" max="1" v-model.number="editor.params.strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
+            </label>
+            <label v-if="editor.tool === 'controlnet'" class="col-span-2 text-sm">
+              <span class="mb-1 block text-slate-400">Control strength</span>
+              <input type="number" step="0.1" v-model.number="editor.params.control_strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
+            </label>
+          </template>
+
+          <template v-else-if="editor.tool === 'dehaze'">
+            <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Scene</span>
+              <select v-model="editor.params.dataset as string" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition">
+                <option value="OTS">Outdoor (OTS)</option>
+                <option value="ohaze">O-HAZE</option>
+                <option value="densehaze">Dense haze</option>
+                <option value="ITS">Indoor (ITS, needs size L)</option>
+              </select></label>
+            <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Model size</span>
+              <select v-model="editor.params.size as string" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition">
+                <option value="B">B (faster)</option>
+                <option value="L">L (higher quality, slower)</option>
+              </select></label>
+            <p class="col-span-2 text-xs text-slate-500">Indoor (ITS) needs size L. The others work with B.</p>
+          </template>
+
+          <template v-else>
+            <div class="col-span-2 rounded-xl border border-dashed border-white/10 p-4 text-center text-sm text-slate-500">
+              No settings needed. Just press run.
+            </div>
+          </template>
+        </div>
+
+        <button v-if="!editor.currentState.busy" @click="run" :disabled="!hasImage && editor.tool !== 'generate'"
+          class="h-12 rounded-2xl bg-cta text-sm font-semibold text-white shadow-glow-md transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none">
+          Run {{ toolInfo.label.toLowerCase() }}
+        </button>
+        <button v-else @click="editor.cancel(editor.tool)"
+          class="h-12 rounded-2xl border border-rose-400/40 bg-rose-500/10 text-sm font-semibold text-rose-300 transition hover:bg-rose-500/20">
+          Cancel
+        </button>
+
+        <div v-if="editor.currentState.error"
+          class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+          {{ editor.currentState.error }}
+        </div>
+
+        <div v-if="hasOutput && !editor.currentState.busy" class="rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4">
+          <p class="text-sm font-semibold text-emerald-200">Result ready</p>
+          <div class="mt-3 flex gap-2">
+            <button v-if="fullScreenUrl" @click="downloadResult"
+              class="flex-1 rounded-xl bg-white/10 py-2 text-sm font-medium text-white hover:bg-white/20">Download</button>
+            <button v-if="fullScreenUrl" @click="isFullScreen = true"
+              class="flex-1 rounded-xl border border-white/15 py-2 text-sm text-slate-200 hover:bg-white/10">View</button>
+          </div>
+        </div>
+      </aside>
     </div>
   </div>
 
-  <!-- Full Screen Image Viewer (Same as before, just keeping it intact) -->
   <div v-if="isFullScreen && fullScreenUrl" class="fixed inset-0 z-50 flex flex-col bg-surface-950/95 backdrop-blur-md">
     <!-- Top Bar -->
     <div class="flex items-center justify-between px-6 py-4">

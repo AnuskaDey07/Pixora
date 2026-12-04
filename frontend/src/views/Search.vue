@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { semanticSearch, similarSearch, type SearchResult } from '@/api/search'
 
+const route = useRoute()
 const query = ref('')
 const results = ref<SearchResult[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const mode = ref<'semantic' | 'similar' | null>(null)
+
+const suggestions = ['sunset over mountains', 'a bird close-up', 'portrait with flowers']
 
 async function search() {
   if (!query.value.trim()) return
@@ -38,59 +42,73 @@ async function similar(imageId: string) {
     loading.value = false
   }
 }
+
+function useSuggestion(s: string) {
+  query.value = s
+  search()
+}
+
+function matchLabel(score: number) {
+  const s = Number(score)
+  if (s >= 0.3) return { text: 'Strong match', cls: 'text-emerald-300' }
+  if (s >= 0.2) return { text: 'Good match', cls: 'text-cyan-300' }
+  return { text: 'Weak match', cls: 'text-slate-400' }
+}
+
+onMounted(() => {
+  const id = route.query.similar
+  if (typeof id === 'string' && id) similar(id)
+})
 </script>
 
 <template>
-  <div class="mx-auto max-w-6xl px-6 py-8">
-    <h1 class="text-2xl font-bold">Search</h1>
-    <p class="mt-1 text-sm text-slate-400">Semantic search over your image library.</p>
+  <div class="mx-auto max-w-6xl space-y-6 px-6 py-10">
+    <h1 class="font-display text-4xl font-semibold">Find it by describing it</h1>
 
-    <form @submit.prevent="search" class="mt-6 flex gap-2">
-      <input
-        v-model="query"
-        placeholder="e.g. sunset over mountains"
-        class="flex-1 rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
-      />
-      <button
-        type="submit"
-        :disabled="loading"
-        class="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
-      >{{ loading ? 'Searching…' : 'Search' }}</button>
+    <form @submit.prevent="search" class="flex max-w-3xl flex-col gap-3 sm:flex-row">
+      <label class="flex-1">
+        <span class="sr-only">Search your images</span>
+        <input v-model="query" placeholder="e.g. sunset over mountains"
+          class="h-14 w-full rounded-2xl border border-violet-500/60 bg-slate-900 px-5 text-lg outline-none focus:border-brand-400" />
+      </label>
+      <button type="submit" :disabled="loading"
+        class="h-14 rounded-2xl bg-cta px-8 font-semibold text-white disabled:opacity-50">{{ loading ? 'Searching…' : 'Search' }}</button>
     </form>
 
-    <div v-if="error" class="mt-4 rounded-md bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
-      {{ error }}
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-sm text-slate-400">Try</span>
+      <button v-for="s in suggestions" :key="s" @click="useSuggestion(s)"
+        class="rounded-full border border-slate-700 px-4 py-3 text-sm hover:border-brand-500">{{ s }}</button>
     </div>
 
-    <div v-if="mode === 'similar'" class="mt-4 text-sm text-slate-400">
-      Showing images similar to your selection.
-    </div>
+    <div v-if="error" class="rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{{ error }}</div>
 
-    <div v-if="loading" class="mt-10 text-center text-sm text-slate-500">Searching…</div>
+    <p v-if="mode === 'similar' && !loading" class="text-sm text-slate-300">Showing images similar to your selection.</p>
 
-    <div v-else-if="results.length > 0" class="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-      <div v-for="r in results" :key="r.image_id" class="overflow-hidden rounded-lg border border-slate-800 bg-slate-900">
-        <div class="aspect-square overflow-hidden bg-slate-950">
-          <img v-if="r.thumb_url" :src="r.thumb_url" class="h-full w-full object-cover" />
-          <div v-else class="flex h-full items-center justify-center text-xs text-slate-600">no thumb</div>
+    <p v-if="loading" class="py-10 text-center text-slate-400">Searching…</p>
+
+    <div v-else-if="results.length > 0" class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+      <article v-for="r in results" :key="r.image_id"
+        class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+        <div class="aspect-square bg-slate-950">
+          <img v-if="r.thumb_url" :src="r.thumb_url" :alt="r.filename ?? 'result'" class="h-full w-full object-cover" />
+          <div v-else class="flex h-full items-center justify-center text-xs text-slate-500">no thumbnail</div>
         </div>
-        <div class="p-2">
-          <div class="truncate text-xs text-slate-300">{{ r.filename ?? r.image_id.slice(0, 8) }}</div>
-          <div class="text-[10px] text-slate-500">score {{ Number(r.score).toFixed(3) }}</div>
-          <button
-            @click="similar(r.image_id)"
-            class="mt-2 w-full rounded border border-slate-700 py-1 text-xs text-slate-300 hover:border-brand-500"
-          >Find similar</button>
+        <div class="space-y-2 p-3">
+          <div class="truncate text-sm font-semibold">{{ r.filename ?? r.image_id.slice(0, 8) }}</div>
+          <div class="text-xs" :class="matchLabel(r.score).cls">{{ matchLabel(r.score).text }}</div>
+          <div class="flex gap-2">
+            <RouterLink :to="{ name: 'editor', query: { image: r.image_id } }"
+              class="flex-1 rounded-xl bg-violet-800/70 py-3 text-center text-sm font-semibold hover:bg-violet-700">Edit</RouterLink>
+            <button @click="similar(r.image_id)"
+              class="flex-1 rounded-xl border border-slate-700 py-3 text-sm hover:border-brand-500">Similar</button>
+          </div>
         </div>
-      </div>
+      </article>
     </div>
 
-    <div v-else-if="mode !== null" class="mt-10 rounded-lg border border-dashed border-slate-800 p-10 text-center text-sm text-slate-500">
-      No results for that query.
-    </div>
-
-    <div v-else class="mt-10 rounded-lg border border-dashed border-slate-800 p-10 text-center text-sm text-slate-500">
-      Enter a query above, or click "Find similar" on any result.
+    <div v-else class="rounded-2xl border-2 border-dashed border-slate-700 p-12 text-center text-slate-400">
+      {{ mode !== null ? 'No results for that query.' : 'Describe what you are looking for, or open Similar on any image.' }}
     </div>
   </div>
 </template>
