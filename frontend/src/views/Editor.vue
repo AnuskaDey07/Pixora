@@ -98,14 +98,25 @@ watch(() => editor.tool, () => { view.value = 'result' })
 
 const validTools = allTools.map((t) => t.id as string)
 
+function applyToolFromQuery() {
+  const qt = route.query.tool as string | undefined
+  if (qt && validTools.includes(qt)) editor.setTool(qt as EditorTool)
+}
+
 onMounted(async () => {
-  if (images.items.length === 0) await images.refresh()
+  applyToolFromQuery()
+  try {
+    if (images.items.length === 0) await images.refresh()
+  } catch (e) {
+    console.error('Could not load images', e)
+  }
   const qid = route.query.image as string | undefined
   if (qid) editor.setImage(qid)
   else if (images.items[0]) editor.setImage(images.items[0].id)
-  const qt = route.query.tool as string | undefined
-  if (qt && validTools.includes(qt)) editor.setTool(qt as EditorTool)
+  applyToolFromQuery()
 })
+
+watch(() => route.query.tool, applyToolFromQuery)
 
 async function run() {
   await editor.run()
