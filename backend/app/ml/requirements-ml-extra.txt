@@ -1,3 +1,4 @@
 # Small, frequently changing ML dependencies. Kept out of requirements-ml.txt
 # so adding one does not rebuild torch.
 einops==0.8.0
+setuptools<81
