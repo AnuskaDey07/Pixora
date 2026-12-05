@@ -16,8 +16,8 @@ from app.services import storage
 from app.tasks.celery_app import celery_app
 
 
-MIN_TEXT_SCORE = 0.255  # absolute floor for text-to-image matches
-TEXT_SCORE_MARGIN = 0.04  # max drop from the best match
+MIN_TEXT_SCORE = 0.245  # absolute floor for text-to-image matches
+TEXT_SCORE_MARGIN = 0.09  # max drop from the best match
 
 
 search_bp = Blueprint("search", __name__, url_prefix="/api/search")
