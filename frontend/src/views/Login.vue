@@ -3,6 +3,8 @@ import hero from '@/assets/hero.jpg'
 import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import PasswordInput from '@/components/PasswordInput.vue'
+import { friendlyError } from '@/composables/friendlyError'
 
 const email = ref('')
 const password = ref('')
@@ -53,18 +55,16 @@ async function submit() {
 
         <div>
           <label class="block text-xs uppercase tracking-wide text-slate-400">Password</label>
-          <input
-            v-model="password"
-            type="password"
-            required
-            minlength="8"
-            autocomplete="current-password"
-            class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500"
-          />
+          <PasswordInput v-model="password" required :minlength="8" autocomplete="current-password"
+            input-class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
         </div>
 
-        <div v-if="localError" class="rounded-md bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
-          {{ localError }}
+        <div v-if="route.query.disabled && !localError" role="alert" class="rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+          You were signed out because an administrator disabled your account. You can sign in again once it is enabled.
+        </div>
+
+        <div v-if="localError" role="alert" class="rounded-md bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
+          {{ friendlyError(localError) }}
         </div>
 
         <button

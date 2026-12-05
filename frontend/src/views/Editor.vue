@@ -124,7 +124,7 @@ onMounted(async () => {
   }
   const qid = route.query.image as string | undefined
   if (qid) editor.setImage(qid)
-  else if (images.items[0]) editor.setImage(images.items[0].id)
+  else if (!editor.imageId && images.items[0]) editor.setImage(images.items[0].id)
   applyToolFromQuery()
 })
 
