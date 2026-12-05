@@ -31,8 +31,6 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
-  // Signed-in users skip the landing page
-  if (to.name === 'home' && hasToken()) return { name: 'dashboard' }
   if (to.meta.public) return true
   if (!hasToken()) return { name: 'login', query: { redirect: to.fullPath } }
 

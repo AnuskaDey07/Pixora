@@ -1,5 +1,14 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import hero from '@/assets/hero.jpg'
+import { hasToken } from '@/api/client'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const signedIn = computed(() => hasToken())
+const appTo = computed(() => (auth.isAdmin ? '/admin' : '/dashboard'))
+const appLabel = computed(() => (auth.isAdmin ? 'Open admin console' : 'Open my dashboard'))
+const packTo = computed(() => (signedIn.value ? '/profile' : '/register'))
 
 const tools = [
   { title: 'Create', items: ['Text to image', 'Restyle an image', 'Sketch-guided generation'], bg: 'from-[#b5176b] to-[#6d28d9]' },
@@ -26,8 +35,11 @@ const packs = [
       <nav class="flex flex-wrap items-center gap-1 text-sm">
         <a href="#tools" class="p-3 text-slate-300 hover:text-white">Tools</a>
         <a href="#pricing" class="p-3 text-slate-300 hover:text-white">Credits</a>
-        <RouterLink to="/login" class="p-3">Sign in</RouterLink>
-        <RouterLink to="/register" class="rounded-xl bg-cta px-5 py-3 font-semibold text-white">Get started</RouterLink>
+        <RouterLink v-if="signedIn" :to="appTo" class="rounded-xl bg-cta px-5 py-3 font-semibold text-white">{{ appLabel }}</RouterLink>
+        <template v-else>
+          <RouterLink to="/login" class="p-3">Sign in</RouterLink>
+          <RouterLink to="/register" class="rounded-xl bg-cta px-5 py-3 font-semibold text-white">Get started</RouterLink>
+        </template>
       </nav>
     </header>
 
@@ -41,8 +53,11 @@ const packs = [
           Pixora puts generation, editing, detection and search in one studio, so you can stop switching between tools.
         </p>
         <div class="flex flex-wrap gap-3">
-          <RouterLink to="/register" class="rounded-2xl bg-cta px-7 py-4 font-semibold text-white">Start creating</RouterLink>
-          <RouterLink to="/login" class="rounded-2xl border border-slate-700 px-7 py-4 font-semibold">Sign in</RouterLink>
+          <RouterLink v-if="signedIn" :to="appTo" class="rounded-2xl bg-cta px-7 py-4 font-semibold text-white">{{ appLabel }}</RouterLink>
+          <template v-else>
+            <RouterLink to="/register" class="rounded-2xl bg-cta px-7 py-4 font-semibold text-white">Start creating</RouterLink>
+            <RouterLink to="/login" class="rounded-2xl border border-slate-700 px-7 py-4 font-semibold">Sign in</RouterLink>
+          </template>
         </div>
       </div>
       <img :src="hero" alt="Painting of Lord Krishna with a peacock feather crown, holding a golden flute among flowers"
@@ -72,7 +87,7 @@ const packs = [
     <section id="pricing" class="space-y-6 py-10">
       <h2 class="font-display text-3xl font-bold">Credit packs</h2>
       <div class="grid gap-4 sm:grid-cols-3">
-        <RouterLink v-for="p in packs" :key="p.credits" to="/register"
+        <RouterLink v-for="p in packs" :key="p.credits" :to="packTo"
           class="rounded-2xl border border-slate-800 bg-slate-900 p-6 hover:border-brand-500">
           <span class="block font-display text-3xl">{{ p.credits }} credits</span>
           <span class="mt-2 block text-amber-300">{{ p.price }}</span>
