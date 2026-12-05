@@ -3,7 +3,7 @@
     <!-- Header & Global Filter -->
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight">Platform Overview</h1>
+        <h1 class="font-display text-3xl font-bold tracking-tight text-white">Platform Overview</h1>
         <p class="mt-1 text-sm text-white/50">Growth, activity, and credit economy at a glance.</p>
       </div>
       <div class="flex items-center gap-3">
@@ -11,12 +11,12 @@
         <div class="flex rounded-xl border border-white/10 bg-white/5 p-1 text-sm font-medium">
           <button v-for="t in ['24h', '7d', '30d']" :key="t" @click="globalRange = t as any"
             class="rounded-lg px-4 py-1.5 transition-colors" 
-            :class="globalRange === t ? 'bg-indigo-500 text-white shadow-lg' : 'text-white/50 hover:text-white'">
+            :class="globalRange === t ? 'bg-cta text-white shadow-glow-sm' : 'text-white/50 hover:text-white'">
             {{ t }}
           </button>
         </div>
         <!-- Download Snapshot -->
-        <button @click="downloadDashboard" class="flex items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-sm font-medium text-indigo-300 hover:bg-indigo-500/20 transition-colors">
+        <button @click="downloadDashboard" class="flex items-center gap-2 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2 text-sm font-medium text-violet-300 hover:bg-violet-500/20 transition-colors">
           <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
           Snapshot
         </button>
@@ -32,7 +32,7 @@
       
       <!-- Row 1: KPI Cards with Sparklines -->
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div v-for="kpi in kpiCards" :key="kpi.label" class="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-xl">
+        <div v-for="kpi in kpiCards" :key="kpi.label" class="group relative overflow-hidden rounded-3xl border border-white/10 bg-surface-900/70 p-5 backdrop-blur">
           <div class="text-xs font-semibold uppercase tracking-wider text-white/40">{{ kpi.label }}</div>
           <div class="mt-2 flex items-end justify-between">
             <div>
@@ -52,10 +52,10 @@
       <!-- Row 2: User Growth & Safety -->
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <!-- User Growth (Interactive) -->
-        <section class="col-span-1 lg:col-span-2 rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl relative">
+        <section class="col-span-1 lg:col-span-2 rounded-3xl border border-white/10 bg-surface-900/70 p-6 backdrop-blur relative">
           <div class="flex items-center justify-between mb-6">
             <div>
-              <h2 class="text-base font-semibold text-white">User Growth</h2>
+              <h2 class="font-display text-lg font-semibold text-white">User Growth</h2>
               <p class="text-xs text-white/40 mt-1">Cumulative registered accounts over time.</p>
             </div>
             <button @click="downloadChart('growth-chart', 'pixora-user-growth', 'User Growth')" class="text-white/40 hover:text-white transition-colors" title="Download PNG">
@@ -78,7 +78,7 @@
             </svg>
             
             <!-- Tooltip -->
-            <div v-if="hoverGrowth !== null" class="absolute z-20 pointer-events-none rounded-xl border border-white/10 bg-slate-800/95 p-3 shadow-2xl backdrop-blur-md transition-all duration-75"
+            <div v-if="hoverGrowth !== null" class="absolute z-20 pointer-events-none rounded-xl border border-white/10 bg-surface-900/95 p-3 shadow-2xl backdrop-blur-md transition-all duration-75"
               :style="{ left: `${(hoverGrowth / (growthPoints.length - 1 || 1)) * 100}%`, top: '10%', transform: `translateX(${hoverGrowth > growthPoints.length / 2 ? '-100%' : '0%'}) translateX(${hoverGrowth > growthPoints.length / 2 ? '-12px' : '12px'})` }">
               <div class="text-xs font-bold text-white mb-1">{{ growthPoints[hoverGrowth].label }}</div>
               <div class="text-sm font-medium text-sky-400">{{ growthPoints[hoverGrowth].users }} Users</div>
@@ -95,10 +95,10 @@
         </section>
 
         <!-- Safety Overview (Interactive Donut) -->
-        <section class="col-span-1 rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl relative">
+        <section class="col-span-1 rounded-3xl border border-white/10 bg-surface-900/70 p-6 backdrop-blur relative">
           <div class="flex items-center justify-between mb-6">
             <div>
-              <h2 class="text-base font-semibold text-white">Safety Overview</h2>
+              <h2 class="font-display text-lg font-semibold text-white">Safety Overview</h2>
               <p class="text-xs text-white/40 mt-1">Moderation ratio across all uploads.</p>
             </div>
             <button @click="downloadChart('safety-chart', 'pixora-safety', 'Safety Overview')" class="text-white/40 hover:text-white transition-colors" title="Download PNG">
@@ -134,10 +134,10 @@
       <!-- Row 3: Activity Volume & Credit Flow -->
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <!-- Activity Volume -->
-        <section class="rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl relative">
+        <section class="rounded-3xl border border-white/10 bg-surface-900/70 p-6 backdrop-blur relative">
           <div class="flex items-center justify-between mb-6">
             <div>
-              <h2 class="text-base font-semibold text-white">Generation Volume</h2>
+              <h2 class="font-display text-lg font-semibold text-white">Generation Volume</h2>
               <p class="text-xs text-white/40 mt-1">Daily volume of AI image generations.</p>
             </div>
             <button @click="downloadChart('activity-chart', 'pixora-activity', 'Generation Volume')" class="text-white/40 hover:text-white transition-colors" title="Download PNG">
@@ -146,7 +146,7 @@
           </div>
           <div id="activity-chart" class="relative h-64 w-full flex items-end gap-2 pt-4">
             <div v-for="(bucket, i) in activitySeries" :key="i" class="group flex-1 flex flex-col justify-end gap-0.5 h-full relative">
-              <div class="absolute -top-14 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-slate-800 border border-white/10 rounded-lg p-2 text-xs shadow-xl pointer-events-none z-10 whitespace-nowrap">
+              <div class="absolute -top-14 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-surface-900 border border-white/10 rounded-lg p-2 text-xs shadow-xl pointer-events-none z-10 whitespace-nowrap">
                 <div class="font-bold mb-1 text-white">{{ bucket.label }}</div>
                 <div class="text-emerald-400" v-if="bucket.done">Success: {{ bucket.done }}</div>
                 <div class="text-rose-400" v-if="bucket.failed">Failed: {{ bucket.failed }}</div>
@@ -159,10 +159,10 @@
         </section>
 
         <!-- Credit Flow -->
-        <section class="rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl relative">
+        <section class="rounded-3xl border border-white/10 bg-surface-900/70 p-6 backdrop-blur relative">
           <div class="flex items-center justify-between mb-4">
             <div>
-              <h2 class="text-base font-semibold text-white">Credit Economy</h2>
+              <h2 class="font-display text-lg font-semibold text-white">Credit Economy</h2>
               <p class="text-xs text-white/40 mt-1">Running totals: Purchased vs Consumed.</p>
             </div>
             <button @click="downloadChart('credit-chart', 'pixora-credits', 'Credit Economy')" class="text-white/40 hover:text-white transition-colors" title="Download PNG">
@@ -172,7 +172,7 @@
           <div class="mb-4 flex flex-wrap gap-x-3 gap-y-1 text-sm text-white/70">
             <span class="text-emerald-400 font-medium">{{ totalBought }} bought</span>
             <span class="text-white/30">·</span>
-            <span class="text-indigo-400 font-medium">{{ totalConsumed }} consumed</span>
+            <span class="text-violet-400 font-medium">{{ totalConsumed }} consumed</span>
             <span class="text-white/30">·</span>
             <span class="text-white/80 font-medium">{{ Math.max(0, totalBought - totalConsumed) }} net</span>
           </div>
@@ -181,26 +181,26 @@
               <defs>
                 <linearGradient id="gapGradient" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="#10b981" stop-opacity="0.2" />
-                  <stop offset="100%" stop-color="#818cf8" stop-opacity="0.05" />
+                  <stop offset="100%" stop-color="#a78bfa" stop-opacity="0.05" />
                 </linearGradient>
               </defs>
               <path :d="gapPath" fill="url(#gapGradient)" class="transition-all duration-300" />
               <path :d="boughtStepPath" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linejoin="round" class="transition-all duration-300" />
-              <path :d="consumedLinePath" fill="none" stroke="#818cf8" stroke-width="2.5" stroke-linecap="round" class="transition-all duration-300" />
+              <path :d="consumedLinePath" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-linecap="round" class="transition-all duration-300" />
               <circle v-for="(m, i) in failureMarkers" :key="'fail-'+i" :cx="m.x" :cy="195" r="3" fill="#f43f5e" />
               
               <line v-if="hoverIndex !== null" :x1="getCreditX(hoverIndex)" y1="0" :x2="getCreditX(hoverIndex)" y2="200" stroke="white" stroke-width="1" stroke-dasharray="4 4" class="opacity-40 pointer-events-none" />
               <template v-if="hoverIndex !== null">
                 <circle :cx="getCreditX(hoverIndex)" :cy="getCreditY(creditSeries[hoverIndex].totalBought)" r="5" fill="#10b981" stroke="#09090B" stroke-width="2" class="pointer-events-none" />
-                <circle :cx="getCreditX(hoverIndex)" :cy="getCreditY(creditSeries[hoverIndex].totalConsumed)" r="5" fill="#818cf8" stroke="#09090B" stroke-width="2" class="pointer-events-none" />
+                <circle :cx="getCreditX(hoverIndex)" :cy="getCreditY(creditSeries[hoverIndex].totalConsumed)" r="5" fill="#a78bfa" stroke="#09090B" stroke-width="2" class="pointer-events-none" />
               </template>
             </svg>
-            <div v-if="hoverIndex !== null" class="absolute z-20 pointer-events-none rounded-xl border border-white/10 bg-slate-800/95 p-3 shadow-2xl backdrop-blur-md transition-all duration-75"
+            <div v-if="hoverIndex !== null" class="absolute z-20 pointer-events-none rounded-xl border border-white/10 bg-surface-900/95 p-3 shadow-2xl backdrop-blur-md transition-all duration-75"
               :style="{ left: `${(hoverIndex / (creditSeries.length - 1 || 1)) * 100}%`, top: '10%', transform: `translateX(${hoverIndex > creditSeries.length / 2 ? '-100%' : '0%'}) translateX(${hoverIndex > creditSeries.length / 2 ? '-12px' : '12px'})` }">
               <div class="text-xs font-bold text-white mb-2">{{ creditSeries[hoverIndex].label }}</div>
               <div class="space-y-1 text-xs">
                 <div class="flex justify-between gap-4 text-emerald-400"><span>Bought:</span> <span class="font-medium">+{{ creditSeries[hoverIndex].bought }}</span></div>
-                <div class="flex justify-between gap-4 text-indigo-400"><span>Consumed:</span> <span class="font-medium">-{{ creditSeries[hoverIndex].consumed }}</span></div>
+                <div class="flex justify-between gap-4 text-violet-400"><span>Consumed:</span> <span class="font-medium">-{{ creditSeries[hoverIndex].consumed }}</span></div>
                 <div class="border-t border-white/10 my-1 pt-1 flex justify-between gap-4 text-white/70"><span>Net Gap:</span> <span class="font-medium">{{ creditSeries[hoverIndex].totalBought - creditSeries[hoverIndex].totalConsumed }}</span></div>
               </div>
             </div>
@@ -240,8 +240,8 @@ const kpiCards = computed(() => {
   const sparkData = Array.from({ length: 7 }, (_, i) => Math.floor(Math.random() * 20) + (i * 5))
   return [
     { label: 'Total Users', value: stats.value.total_users?.toLocaleString() ?? '—', trendText: '+12% this period', trendColor: 'text-emerald-400', color: '#38bdf8', sparklinePath: generateSparkline(sparkData) },
-    { label: 'Generations', value: stats.value.total_images?.toLocaleString() ?? '—', trendText: '+8% this period', trendColor: 'text-emerald-400', color: '#818cf8', sparklinePath: generateSparkline(sparkData.map(v => v * 1.5)) },
-    { label: 'Credit Burn Rate', value: `${Math.round((stats.value.total_jobs || 0) / rangeMultiplier)}/day`, trendText: 'Consistent usage', trendColor: 'text-indigo-400', color: '#fbbf24', sparklinePath: generateSparkline(sparkData.map(v => v * 2)) },
+    { label: 'Generations', value: stats.value.total_images?.toLocaleString() ?? '—', trendText: '+8% this period', trendColor: 'text-emerald-400', color: '#a78bfa', sparklinePath: generateSparkline(sparkData.map(v => v * 1.5)) },
+    { label: 'Credit Burn Rate', value: `${Math.round((stats.value.total_jobs || 0) / rangeMultiplier)}/day`, trendText: 'Consistent usage', trendColor: 'text-violet-400', color: '#fbbf24', sparklinePath: generateSparkline(sparkData.map(v => v * 2)) },
     { label: 'Flagged NSFW', value: stats.value.flagged_nsfw?.toLocaleString() ?? '—', trendText: '1.2% of total', trendColor: 'text-rose-400', color: '#f43f5e', sparklinePath: generateSparkline(sparkData.map(v => v * 0.2)) },
   ]
 })
