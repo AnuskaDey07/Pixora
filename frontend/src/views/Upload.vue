@@ -2,6 +2,8 @@
 import { ref, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useImagesStore } from '@/stores/images'
+import { friendlyError } from '@/composables/friendlyError'
+import { notify } from '@/composables/useToast'
 
 const images = useImagesStore()
 const router = useRouter()
@@ -19,7 +21,18 @@ function revokePreview() {
   }
 }
 
+const MAX_BYTES = 50 * 1024 * 1024
+const ALLOWED = ['image/png', 'image/jpeg', 'image/webp']
+
 function acceptFile(f: File) {
+  if (!ALLOWED.includes(f.type)) {
+    localError.value = 'unsupported_type'
+    return
+  }
+  if (f.size > MAX_BYTES) {
+    localError.value = 'file_too_large'
+    return
+  }
   file.value = f
   revokePreview()
   previewUrl.value = URL.createObjectURL(f)
@@ -57,10 +70,6 @@ function onDrop(e: DragEvent) {
   dragging.value = false
   const f = e.dataTransfer?.files?.[0]
   if (!f) return
-  if (!f.type.startsWith('image/')) {
-    localError.value = 'only_image_files'
-    return
-  }
   acceptFile(f)
 }
 
@@ -70,10 +79,15 @@ async function submit(edit = false) {
   localError.value = null
   try {
     const record = await images.upload(file.value)
-    if (edit && record?.id) router.push({ name: 'editor', query: { image: record.id } })
+    const id = record?.id
+    notify('Image uploaded', id
+      ? { actionLabel: edit ? 'Library' : 'Edit', onAction: () => router.push(edit ? '/gallery' : { name: 'editor', query: { image: id } }) }
+      : {})
+    if (edit && id) router.push({ name: 'editor', query: { image: id } })
     else router.push('/gallery')
   } catch {
     localError.value = images.error ?? 'upload_failed'
+    notify(friendlyError(localError.value), { kind: 'error' })
   } finally {
     uploading.value = false
   }
@@ -117,7 +131,11 @@ onBeforeUnmount(revokePreview)
         <button type="button" @click="clearFile" class="rounded-xl border border-slate-700 px-4 py-3 text-sm">Remove</button>
       </div>
 
-      <div v-if="localError" class="rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{{ localError }}</div>
+      <div v-if="uploading" class="h-2 overflow-hidden rounded-full bg-slate-800" role="progressbar" aria-label="Uploading">
+        <div class="h-full w-1/3 animate-pulse rounded-full bg-cta"></div>
+      </div>
+
+      <div v-if="localError" role="alert" class="rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{{ friendlyError(localError) }}</div>
 
       <div class="flex flex-wrap gap-3">
         <button type="button" :disabled="!file || uploading" @click="submit(true)"

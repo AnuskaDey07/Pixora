@@ -3,6 +3,14 @@ import { ref, computed } from 'vue'
 import { useJobsStore } from './jobs'
 import type { Job } from '@/api/jobs'
 import * as jobsApi from '@/api/jobs'
+import router from '@/router'
+import { notify } from '@/composables/useToast'
+
+const toolNames: Record<string, string> = {
+  resize: 'Resize', convert: 'Format conversion', remove_bg: 'Background removal', inpaint: 'Erase or replace',
+  dehaze: 'Dehaze', generate: 'Text to image', img2img: 'Restyle', controlnet: 'Sketch guided',
+  detect_objects: 'Find objects', detect_ai: 'AI-made check', detect_nsfw: 'Safety check', embed: 'Index for search',
+}
 
 export type EditorTool =
   | 'resize' | 'convert' | 'remove_bg' | 'dehaze' |'detect_nsfw' | 'detect_ai'
@@ -38,8 +46,23 @@ export const useEditorStore = defineStore('editor', () => {
   const runningCount = computed(() => Object.values(activeJobs.value).filter(s => s.busy).length)
 
   function setImage(id: string | null) {
+    if (imageId.value === id) return // same image: keep results
     imageId.value = id
     activeJobs.value = {} // Clear all results when changing image
+  }
+
+  // Bring a finished result into view (used by the "View" button on notifications)
+  function showResult(t: EditorTool, id: string | null) {
+    setImage(id)
+    _initTool(t)
+    tool.value = t
+    if (router.currentRoute.value.name !== 'editor') {
+      router.push({ name: 'editor', query: id ? { image: id, tool: t } : { tool: t } })
+    }
+  }
+
+  function isViewing(t: EditorTool, id: string | null) {
+    return router.currentRoute.value.name === 'editor' && tool.value === t && imageId.value === id
   }
 
   function setTool(t: EditorTool) {
@@ -76,8 +99,14 @@ export const useEditorStore = defineStore('editor', () => {
     }
 
     const t = tool.value
+    const runImage = imageId.value
     _initTool(t)
     const state = activeJobs.value[t]
+    const label = toolNames[t] ?? t
+    const stillHere = () => activeJobs.value[t] === state && imageId.value === runImage
+    const viewAction = () => (stillHere() && !isViewing(t, runImage)
+      ? { actionLabel: 'View', onAction: () => showResult(t, runImage) }
+      : {})
     
     state.busy = true
     state.error = null
@@ -110,18 +139,22 @@ export const useEditorStore = defineStore('editor', () => {
         if (current.status === 'done') {
           state.resultUrl = current.result_url
           state.resultMeta = current.meta
+          notify(`${label} finished`, { ...viewAction(), duration: 8000 })
           return
         }
         if (current.status === 'failed' || current.status === 'timeout') {
           state.error = current.error ?? current.status
+          notify(`${label} didn't finish`, { kind: 'error', ...viewAction(), duration: 8000 })
           return
         }
         const waited = Date.now() - started
         await new Promise((r) => setTimeout(r, waited > 60_000 ? 5000 : 2000))
       }
       state.error = 'timed_out_client_side'
+      notify(`${label} is taking too long and was stopped`, { kind: 'error', ...viewAction() })
     } catch (e: any) {
       state.error = e?.message ?? 'run_failed'
+      notify(`${label} couldn't start`, { kind: 'error' })
     } finally {
       state.busy = false
     }
@@ -130,6 +163,6 @@ export const useEditorStore = defineStore('editor', () => {
   return {
     imageId, tool, params, activeJobs,
     currentState, isRunning, runningCount,
-    setImage, setTool, cancel, run
+    setImage, setTool, cancel, run, showResult
   }
 })

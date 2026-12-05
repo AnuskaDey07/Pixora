@@ -52,7 +52,6 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>Approve
           </button>
         </div>
-        <div v-if="toast" role="status" class="rounded-xl border border-[#4C3A8C] bg-[#1F1748] px-4 py-3 text-sm">{{ toast }}</div>
       </section>
 
       <aside aria-label="Image details" class="flex min-w-0 flex-[1_1_280px] flex-col gap-[18px] rounded-[20px] border border-[#322660] bg-[#18113A] p-[22px]">
@@ -81,6 +80,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { nsfwQueue, approveNsfw, rejectNsfw, listUsers, type NsfwQueueItem } from '@/api/admin'
+import { askConfirm, notify } from '@/composables/useToast'
 
 const items = ref<NsfwQueueItem[]>([])
 const emails = ref<Record<string, string>>({})
@@ -89,7 +89,6 @@ const loading = ref(false)
 const busy = ref(false)
 const shown = ref(false)
 const error = ref<string | null>(null)
-const toast = ref('')
 const total = ref(0)
 const approved = ref(0)
 const rejected = ref(0)
@@ -140,22 +139,28 @@ async function approve() {
   if (!current.value || busy.value) return
   const name = current.value.filename ?? 'Image'
   busy.value = true
-  try { await approveNsfw(current.value.id); approved.value++; removeCurrent(); toast.value = `${name} approved. Its owner can see it again.` } catch (e: any) { error.value = e?.response?.data?.error ?? 'approve_failed' } finally { busy.value = false }
+  try { await approveNsfw(current.value.id); approved.value++; removeCurrent(); notify(`${name} approved. Its owner can see it again.`) } catch (e: any) { error.value = e?.response?.data?.error ?? 'approve_failed' } finally { busy.value = false }
 }
 
 async function reject() {
   if (!current.value || busy.value) return
-  if (!confirm('Reject and permanently delete this image?')) return
+  const ok = await askConfirm({
+    title: 'Reject and delete this image?',
+    message: "The image is permanently removed from storage. This can't be undone.",
+    confirmLabel: 'Reject and delete',
+    danger: true,
+  })
+  if (!ok) return
   const name = current.value.filename ?? 'Image'
   busy.value = true
-  try { await rejectNsfw(current.value.id); rejected.value++; removeCurrent(); toast.value = `${name} rejected and removed.` } catch (e: any) { error.value = e?.response?.data?.error ?? 'reject_failed' } finally { busy.value = false }
+  try { await rejectNsfw(current.value.id); rejected.value++; removeCurrent(); notify(`${name} rejected and removed.`, { kind: 'info' }) } catch (e: any) { error.value = e?.response?.data?.error ?? 'reject_failed' } finally { busy.value = false }
 }
 
 function skip() {
   if (items.value.length < 2) return
   index.value = (index.value + 1) % items.value.length
   shown.value = false
-  toast.value = 'Skipped. Moving to the next image.'
+  notify('Skipped. Moving to the next image.', { kind: 'info', duration: 2500 })
 }
 
 function onKey(e: KeyboardEvent) {

@@ -2,6 +2,7 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
 export const TOKEN_KEY = 'pixora.access_token'
 export const REFRESH_KEY = 'pixora.refresh_token'
+export const ACCOUNT_DISABLED_EVENT = 'pixora:account-disabled'
 
 export const api = axios.create({
   baseURL: '/api',
@@ -36,6 +37,13 @@ api.interceptors.response.use(
   (res) => res,
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
+
+    // An admin disabled this account: tell the app so it can warn the user, then sign out.
+    const body = error.response?.data as { error?: string } | undefined
+    if (error.response?.status === 403 && body?.error === 'account_disabled' && !originalRequest?.url?.includes('/auth/login')) {
+      window.dispatchEvent(new CustomEvent(ACCOUNT_DISABLED_EVENT))
+      return Promise.reject(error)
+    }
 
     // If it's a 401 and we haven't already tried to retry this request
     if (error.response?.status === 401 && !originalRequest._retry) {
@@ -80,6 +88,12 @@ api.interceptors.response.use(
       } catch (refreshError) {
         // Refresh failed (e.g., refresh token expired), force logout
         processQueue(refreshError, null)
+        const refreshBody = (refreshError as AxiosError).response?.data as { error?: string } | undefined
+        if (refreshBody?.error === 'invalid_user') {
+          // account disabled or removed: let the app show a notice before signing out
+          window.dispatchEvent(new CustomEvent(ACCOUNT_DISABLED_EVENT))
+          return Promise.reject(refreshError)
+        }
         clearTokens()
         window.location.href = '/login'
         return Promise.reject(refreshError)
