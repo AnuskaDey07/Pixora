@@ -6,7 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const route = useRoute()
-const sidebar = computed(() => !route.meta.public && !auth.isAdmin)
+const sidebar = computed(() => !route.meta.public)
 
 onMounted(() => {
   auth.bootstrap()
