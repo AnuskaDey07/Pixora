@@ -45,32 +45,24 @@ function handleLogout() {
 </script>
 
 <template>
-  <!-- ADMIN: console sidebar -->
+  <!-- ADMIN: same sidebar, admin links -->
   <nav v-if="isAdminView" aria-label="Admin"
-    class="flex flex-wrap items-center gap-3 border-b border-amber-400/20 bg-[#0a0618]/90 p-4 backdrop-blur lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-5 lg:overflow-y-auto lg:border-b-0 lg:border-r">
-    <RouterLink to="/admin" class="flex items-center gap-2 px-2">
-      <span class="font-display text-2xl font-bold">Pixora</span>
-      <span class="rounded-md bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-300">Admin</span>
+    class="flex flex-wrap items-center gap-3 border-b border-slate-800 bg-slate-900/60 p-4 backdrop-blur lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-5 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+    <RouterLink to="/admin" class="px-2 font-display text-2xl font-bold">
+      Pixora <span class="ml-1 align-middle text-xs font-semibold text-slate-400">Admin</span>
     </RouterLink>
 
     <div class="flex flex-wrap gap-1 lg:flex-col">
-      <p class="hidden px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500 lg:block">Console</p>
       <RouterLink v-for="l in adminLinks" :key="l.to" :to="l.to"
-        class="flex items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5"
-        :class="isActive(l.to, l.exact) ? '!bg-amber-400/15 !text-amber-200 shadow-[inset_3px_0_0_0_#fbbf24]' : ''">
-        <span class="flex items-center gap-3">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="l.icon" /></svg>
-          {{ l.label }}
-        </span>
-        <span v-if="l.badge && pending > 0" class="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold text-white">{{ pending }}</span>
+        class="flex items-center justify-between rounded-lg px-3 py-3 text-sm font-medium text-slate-300 hover:bg-white/5"
+        :class="isActive(l.to, l.exact) ? '!bg-violet-800/60 !text-white' : ''">
+        {{ l.label }}
+        <span v-if="l.badge && pending > 0" class="rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-bold text-white">{{ pending }}</span>
       </RouterLink>
     </div>
 
     <div class="ml-auto flex flex-wrap items-center gap-3 lg:ml-0 lg:mt-auto lg:flex-col lg:items-stretch">
-      <RouterLink to="/profile" class="rounded-xl border border-white/10 bg-white/5 px-4 py-3 transition hover:bg-white/10">
-        <span class="block text-[11px] text-slate-400">Signed in as</span>
-        <span class="block truncate text-sm font-semibold" :title="auth.user?.email ?? ''">{{ name }}</span>
-      </RouterLink>
+      <RouterLink to="/profile" class="px-2 py-2 text-sm font-semibold" :title="auth.user?.email ?? ''">{{ name }}</RouterLink>
       <button class="px-2 py-2 text-left text-sm text-slate-400 hover:text-white" @click="handleLogout">Log out</button>
     </div>
   </nav>
