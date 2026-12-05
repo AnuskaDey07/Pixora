@@ -5,16 +5,19 @@ import io
 import uuid
 
 from flask import Blueprint, jsonify, request
-from PIL import Image
 from sqlalchemy import select
 
 from app.api._decorators import require_auth
 from app.extensions import db
-from app.ml import _stub as ml
 from app.models.embedding import Embedding
 from app.models.image import Image as ImageModel
 from app.models.user import User
 from app.services import storage
+from app.tasks.celery_app import celery_app
+
+
+MIN_TEXT_SCORE = 0.23  # absolute floor for text-to-image matches
+TEXT_SCORE_MARGIN = 0.05  # max drop from the best match
 
 
 search_bp = Blueprint("search", __name__, url_prefix="/api/search")
@@ -39,12 +42,13 @@ def semantic(user: User):
     if not query:
         return jsonify(error="empty_query"), 400
 
-    # Stub: encode the query as if it were an image.
-    dummy = Image.new("RGB", (224, 224), (0, 0, 0))
-    qres = ml.embed(dummy, {"mode": "text", "text": query})
-    if not qres.ok or not qres.output:
-        return jsonify(error="embedding_failed"), 500
-    qvec = qres.output["vector"]
+    task = celery_app.send_task(
+        "app.tasks.search.embed_text_task", args=[query], queue="ml", expires=55
+    )
+    try:
+        qvec = task.get(timeout=55)
+    except Exception:
+        return jsonify(error="embedding_failed"), 503
 
     stmt = (
         select(
@@ -60,6 +64,11 @@ def semantic(user: User):
     )
 
     rows = db.session.execute(stmt).all()
+
+    if rows:
+        best = _safe_score(rows[0].distance) or 0.0
+        cutoff = max(MIN_TEXT_SCORE, best - TEXT_SCORE_MARGIN)
+        rows = [r for r in rows if (_safe_score(r.distance) or 0.0) >= cutoff]
 
     return jsonify(
         query=query,
