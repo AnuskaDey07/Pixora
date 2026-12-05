@@ -3,7 +3,7 @@
     <!-- Header & Controls -->
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight">All Jobs</h1>
+        <h1 class="font-display text-3xl font-bold tracking-tight text-white">All Jobs</h1>
         <p class="mt-1 text-sm text-white/50">
           Showing <span class="text-white/80 font-medium">{{ filtered.length }}</span> of {{ jobs.length }} jobs
         </p>
@@ -13,7 +13,7 @@
         <!-- Custom Status Dropdown -->
         <div class="relative" ref="dropdownRef">
           <button @click="isOpen = !isOpen" @blur="closeDropdown"
-            class="flex min-w-[140px] items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/80 transition-colors hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-indigo-500/50">
+            class="flex min-w-[140px] items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/80 transition-colors hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-violet-500/50">
             <span>{{ statusFilter || 'All statuses' }}</span>
             <svg class="h-4 w-4 text-white/40 transition-transform duration-200" :class="{ 'rotate-180': isOpen }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
@@ -21,11 +21,11 @@
           </button>
           
           <Transition enter-active-class="transition duration-100 ease-out" enter-from-class="transform scale-95 opacity-0" enter-to-class="transform scale-100 opacity-100" leave-active-class="transition duration-75 ease-in" leave-from-class="transform scale-100 opacity-100" leave-to-class="transform scale-95 opacity-0">
-            <div v-if="isOpen" class="absolute right-0 z-50 mt-2 w-40 overflow-hidden rounded-xl border border-white/10 bg-slate-800 shadow-2xl backdrop-blur-xl">
+            <div v-if="isOpen" class="absolute right-0 z-50 mt-2 w-40 overflow-hidden rounded-xl border border-white/10 bg-slate-800 shadow-2xl backdrop-blur">
               <div class="p-1">
                 <button v-for="opt in statusOptions" :key="opt.value" @mousedown.prevent="selectStatus(opt.value)"
                   class="flex w-full items-center rounded-lg px-3 py-1.5 text-left text-sm transition-colors"
-                  :class="statusFilter === opt.value ? 'bg-indigo-500/20 text-indigo-300' : 'text-white/70 hover:bg-white/10 hover:text-white'">
+                  :class="statusFilter === opt.value ? 'bg-violet-500/20 text-violet-300' : 'text-white/70 hover:bg-white/10 hover:text-white'">
                   {{ opt.label }}
                 </button>
               </div>
@@ -34,7 +34,7 @@
         </div>
 
         <input v-model="q" type="search" placeholder="Search ID / type…"
-          class="w-56 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 transition-colors focus:border-indigo-500/50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+          class="w-56 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 transition-colors focus:border-violet-500/50 focus:outline-none focus:ring-2 focus:ring-violet-500/20" />
           
         <button class="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 disabled:opacity-50"
           @click="downloadCsv" :disabled="!filtered.length">
@@ -45,7 +45,7 @@
     </header>
 
     <!-- Table -->
-    <section class="overflow-hidden rounded-2xl border border-white/10 bg-white/5 shadow-xl backdrop-blur-xl">
+    <section class="overflow-hidden rounded-3xl border border-white/10 bg-surface-900/70 shadow-xl backdrop-blur">
       <div class="overflow-x-auto">
         <table class="w-full text-left text-sm whitespace-nowrap">
           <thead class="border-b border-white/10 bg-white/[0.02] text-xs uppercase tracking-wider text-white/40">
@@ -147,13 +147,13 @@ function downloadCsv() {
 function statusClass(status: string) {
   if (status === 'done')    return 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
   if (status === 'failed')  return 'bg-rose-500/10 text-rose-300 border-rose-500/20'
-  if (status === 'running') return 'bg-indigo-500/10 text-indigo-300 border-indigo-500/20'
+  if (status === 'running') return 'bg-violet-500/10 text-violet-300 border-violet-500/20'
   return 'bg-white/5 text-white/60 border-white/10'
 }
 function statusDot(status: string) {
   if (status === 'done')    return 'bg-emerald-400'
   if (status === 'failed')  return 'bg-rose-400'
-  if (status === 'running') return 'bg-indigo-400 animate-pulse'
+  if (status === 'running') return 'bg-violet-400 animate-pulse'
   return 'bg-white/40'
 }
 function formatDate(iso: string | null) { return iso ? new Date(iso).toLocaleString() : '—' }
