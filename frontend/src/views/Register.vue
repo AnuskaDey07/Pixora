@@ -3,6 +3,7 @@ import hero from '@/assets/hero.jpg'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import PasswordInput from '@/components/PasswordInput.vue'
 
 const email = ref('')
 const password = ref('')
@@ -51,14 +52,8 @@ async function submit() {
 
         <div>
           <label class="block text-xs uppercase tracking-wide text-slate-400">Password</label>
-          <input
-            v-model="password"
-            type="password"
-            required
-            minlength="8"
-            autocomplete="new-password"
-            class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500"
-          />
+          <PasswordInput v-model="password" required :minlength="8" autocomplete="new-password"
+            input-class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
           <p class="mt-1 text-xs text-slate-500">At least 8 characters</p>
         </div>
 

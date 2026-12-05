@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import PasswordInput from '@/components/PasswordInput.vue'
 import { api } from '@/api/client'
 import { createCheckoutSession } from '@/api/payments'
 
@@ -162,16 +163,16 @@ onMounted(async () => {
       <h2 class="font-display text-xl font-semibold text-white">Change password</h2>
       <form class="mt-4 space-y-3" @submit.prevent="changePassword">
         <label class="block text-sm text-slate-400">Current password
-          <input v-model="oldPassword" type="password" required autocomplete="current-password"
-            class="mt-1 h-11 w-full rounded-xl border border-white/10 bg-surface-950 px-3 text-sm text-slate-100 outline-none focus:border-brand-400" />
+          <PasswordInput v-model="oldPassword" required autocomplete="current-password"
+            input-class="mt-1 h-11 w-full rounded-xl border border-white/10 bg-surface-950 px-3 text-sm text-slate-100 outline-none focus:border-brand-400" />
         </label>
         <label class="block text-sm text-slate-400">New password (8+ characters)
-          <input v-model="newPassword" type="password" required minlength="8" autocomplete="new-password"
-            class="mt-1 h-11 w-full rounded-xl border border-white/10 bg-surface-950 px-3 text-sm text-slate-100 outline-none focus:border-brand-400" />
+          <PasswordInput v-model="newPassword" required :minlength="8" autocomplete="new-password"
+            input-class="mt-1 h-11 w-full rounded-xl border border-white/10 bg-surface-950 px-3 text-sm text-slate-100 outline-none focus:border-brand-400" />
         </label>
         <label class="block text-sm text-slate-400">Confirm new password
-          <input v-model="confirmPassword" type="password" required minlength="8" autocomplete="new-password"
-            class="mt-1 h-11 w-full rounded-xl border border-white/10 bg-surface-950 px-3 text-sm text-slate-100 outline-none focus:border-brand-400" />
+          <PasswordInput v-model="confirmPassword" required :minlength="8" autocomplete="new-password"
+            input-class="mt-1 h-11 w-full rounded-xl border border-white/10 bg-surface-950 px-3 text-sm text-slate-100 outline-none focus:border-brand-400" />
         </label>
         <p v-if="message === 'password_changed'" class="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
           Password changed.

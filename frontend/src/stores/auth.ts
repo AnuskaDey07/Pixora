@@ -27,6 +27,8 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = null
     try {
       user.value = await authApi.login(email, password)
+      // The login reply has no credits, so load the full profile right away.
+      try { user.value = await authApi.me() } catch { /* keep the basic profile */ }
     } catch (e: any) {
       error.value = e?.response?.data?.error ?? 'login_failed'
       throw e
