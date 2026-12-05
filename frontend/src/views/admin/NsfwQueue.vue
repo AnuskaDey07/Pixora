@@ -55,7 +55,7 @@ onMounted(refresh)
   <div class="space-y-4">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-semibold">NSFW Queue</h1>
+        <h1 class="font-display text-3xl font-bold tracking-tight text-white">NSFW Queue</h1>
         <p class="text-sm text-white/60">
           {{ filtered.length }} of {{ items.length }} flagged images awaiting review.
         </p>
@@ -65,7 +65,7 @@ onMounted(refresh)
           v-model="q"
           type="search"
           placeholder="Search filename…"
-          class="w-64 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white placeholder-white/30 focus:border-amber-400/50 focus:outline-none"
+          class="w-64 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white placeholder-white/30 focus:border-brand-400/50 focus:outline-none"
         />
         <button
           class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white/70 hover:bg-white/10 disabled:opacity-50"
@@ -92,7 +92,7 @@ onMounted(refresh)
       <div
         v-for="item in filtered"
         :key="item.id"
-        class="overflow-hidden rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl"
+        class="overflow-hidden rounded-2xl border border-white/10 bg-surface-900/70 backdrop-blur"
       >
         <a
           :href="item.original_url ?? '#'"
@@ -113,7 +113,7 @@ onMounted(refresh)
             <span class="truncate text-white/50" :title="item.filename ?? ''">
               {{ item.filename ?? 'untitled' }}
             </span>
-            <span class="rounded-full bg-amber-500/20 px-2 py-0.5 text-amber-300">
+            <span class="rounded-full bg-brand-500/20 px-2 py-0.5 text-brand-300">
               {{ item.nsfw_score?.toFixed(2) ?? '—' }}
             </span>
           </div>
