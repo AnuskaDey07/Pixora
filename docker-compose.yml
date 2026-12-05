@@ -138,6 +138,20 @@ services:
         condition: service_healthy
 
 
+  worker-search:
+    <<: [*common-env, *backend-build-ml-cpu]
+    profiles: ["ml"]
+    container_name: pixora-worker-search
+    environment:
+      PRELOAD_CLIP: "1"
+    volumes:
+      - ./backend:/app:cached
+      - ml_cache:/home/appuser/.cache
+    command: sh -c "python scripts/wait_for_db.py && exec celery -A app.tasks.celery_app.celery_app worker -Q search -P solo --loglevel=INFO -n search@%h"
+    depends_on:
+      api:
+        condition: service_healthy
+
   # GPU worker is opt-in: `docker compose --profile gpu up`
   worker-gpu:
     <<: [*common-env,  *backend-build-ml-cuda]
