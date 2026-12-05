@@ -5,6 +5,9 @@ import { useImagesStore } from '@/stores/images'
 import { useJobsStore } from '@/stores/jobs'
 import { useAuthStore } from '@/stores/auth'
 import ImageCard from '@/components/ImageCard.vue'
+import { friendlyError } from '@/composables/friendlyError'
+import { askConfirm, notify } from '@/composables/useToast'
+import { deleteImage } from '@/api/images'
 
 const images = useImagesStore()
 const jobs = useJobsStore()
@@ -51,18 +54,39 @@ onMounted(async () => {
 })
 
 async function handleDelete(id: string) {
-  if (!confirm('Delete this image?')) return
-  await images.remove(id)
+  const idx = images.items.findIndex((i) => i.id === id)
+  if (idx < 0) return
+  const ok = await askConfirm({
+    title: 'Delete this image?',
+    message: 'It leaves your library right away. You can undo for a few seconds.',
+    confirmLabel: 'Delete',
+    danger: true,
+  })
+  if (!ok) return
+  const removed = images.items[idx]
+  images.items = images.items.filter((i) => i.id !== id)
+  let undone = false
+  const timer = setTimeout(async () => {
+    if (undone) return
+    try {
+      await deleteImage(id)
+    } catch {
+      images.items = [removed, ...images.items]
+      notify("Couldn't delete the image, so it was put back.", { kind: 'error' })
+    }
+  }, 6000)
+  notify(`${removed.filename ?? 'Image'} deleted`, {
+    actionLabel: 'Undo',
+    onAction: () => {
+      undone = true
+      clearTimeout(timer)
+      images.items = [...images.items.slice(0, idx), removed, ...images.items.slice(idx)]
+    },
+  })
   if (images.items.length === 0 && page.value > 0) {
     page.value -= 1
     loadPage()
   }
-}
-
-async function resize(id: string, width: number, height: number) {
-  const job = await jobs.create({ type: 'resize', image_id: id, params: { width, height } })
-  await jobs.poll(job.id)
-  await loadPage()
 }
 
 function findSimilar(id: string) {
@@ -100,7 +124,19 @@ function findSimilar(id: string) {
           <RouterLink to="/upload" class="rounded-xl bg-cta px-4 py-3 text-sm font-semibold text-white">Upload image</RouterLink>
         </div>
 
-        <p v-if="images.loading && images.items.length === 0" class="text-slate-400">Loading…</p>
+        <div v-if="images.loading && images.items.length === 0" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-busy="true" aria-label="Loading your images">
+          <div v-for="n in 6" :key="n" class="animate-pulse overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+            <div class="aspect-square bg-slate-800/70"></div>
+            <div class="space-y-3 p-3"><div class="h-4 w-2/3 rounded bg-slate-800"></div><div class="h-3 w-1/3 rounded bg-slate-800/70"></div><div class="h-11 rounded-xl bg-slate-800/60"></div></div>
+          </div>
+        </div>
+
+        <div v-else-if="images.error && images.items.length === 0" role="alert"
+          class="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-10 text-center">
+          <p class="text-lg font-semibold text-rose-200">{{ friendlyError(images.error) }}</p>
+          <p class="mt-1 text-sm text-rose-200/70">Your images are safe. This is only a loading problem.</p>
+          <button @click="loadPage" class="mt-5 rounded-xl bg-cta px-6 py-3 font-semibold text-white">Try again</button>
+        </div>
 
         <div v-else-if="images.items.length === 0 && page === 0"
           class="rounded-2xl border-2 border-dashed border-slate-700 p-14 text-center">
@@ -122,8 +158,6 @@ function findSimilar(id: string) {
               <button @click="findSimilar(img.id)"
                 class="flex-1 rounded-xl border border-slate-700 py-3 text-sm hover:border-brand-500">Similar</button>
             </div>
-            <button @click="resize(img.id, 256, 256)"
-              class="w-full rounded-xl border border-slate-800 py-2.5 text-xs text-slate-300 hover:border-brand-500">Quick resize 256×256</button>
           </ImageCard>
         </div>
 
