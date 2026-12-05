@@ -1,7 +1,5 @@
 <template>
-  <div class="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white">
-    <main class="mx-auto max-w-6xl px-6 py-8">
-      <RouterView />
-    </main>
-  </div>
+  <main class="mx-auto w-full max-w-7xl px-4 py-8 text-white sm:px-8">
+    <RouterView />
+  </main>
 </template>
