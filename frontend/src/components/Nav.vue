@@ -1,10 +1,34 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { nsfwQueue } from '@/api/admin'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
+
+// Admins (and anyone on an /admin page) always get the admin console shell
+const isAdminView = computed(() => auth.isAdmin || route.path.startsWith('/admin'))
+
+const adminLinks = [
+  { to: '/admin', label: 'Overview', exact: true, icon: 'M3 12l9-9 9 9M5 10v10h14V10' },
+  { to: '/admin/users', label: 'Users', exact: false, icon: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M21 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75' },
+  { to: '/admin/nsfw-queue', label: 'Review queue', exact: false, icon: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', badge: true },
+  { to: '/admin/jobs', label: 'Jobs', exact: false, icon: 'M13 2L3 14h8l-1 8 10-12h-8z' },
+]
+
+function isActive(to: string, exact: boolean) {
+  return exact ? route.path === to : route.path.startsWith(to)
+}
+
+const pending = ref(0)
+async function loadPending() {
+  if (!isAdminView.value) return
+  try { pending.value = (await nsfwQueue()).count ?? 0 } catch { /* badge is optional */ }
+}
+onMounted(loadPending)
+watch(() => route.path, loadPending)
 const name = computed(() => auth.user?.email?.split('@')[0] ?? 'profile')
 
 const links = [
@@ -21,19 +45,33 @@ function handleLogout() {
 </script>
 
 <template>
-  <!-- ADMIN: top bar -->
-  <nav v-if="auth.isAdmin" aria-label="Admin" class="relative z-50 border-b border-slate-800 bg-slate-900/70 backdrop-blur">
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4">
-      <RouterLink to="/admin" class="font-display text-xl font-bold">Pixora</RouterLink>
-      <div class="flex flex-wrap items-center gap-5 text-sm">
-        <RouterLink to="/admin" class="font-medium text-amber-300 hover:text-amber-200">Dashboard</RouterLink>
-        <RouterLink to="/admin/users" class="text-slate-300 hover:text-white">Users</RouterLink>
-        <RouterLink to="/admin/nsfw-queue" class="text-slate-300 hover:text-white">Queue</RouterLink>
-        <RouterLink to="/admin/jobs" class="text-slate-300 hover:text-white">Jobs</RouterLink>
-        <RouterLink to="/profile" class="text-slate-400 hover:text-white" :title="auth.user?.email ?? ''">{{ name }}</RouterLink>
-        <button class="rounded-md border border-slate-700 px-3 py-1.5 text-slate-300 hover:border-slate-500 hover:text-white"
-          @click="handleLogout">Log out</button>
-      </div>
+  <!-- ADMIN: console sidebar -->
+  <nav v-if="isAdminView" aria-label="Admin"
+    class="flex flex-wrap items-center gap-3 border-b border-amber-400/20 bg-[#0a0618]/90 p-4 backdrop-blur lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-5 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+    <RouterLink to="/admin" class="flex items-center gap-2 px-2">
+      <span class="font-display text-2xl font-bold">Pixora</span>
+      <span class="rounded-md bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-300">Admin</span>
+    </RouterLink>
+
+    <div class="flex flex-wrap gap-1 lg:flex-col">
+      <p class="hidden px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500 lg:block">Console</p>
+      <RouterLink v-for="l in adminLinks" :key="l.to" :to="l.to"
+        class="flex items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5"
+        :class="isActive(l.to, l.exact) ? '!bg-amber-400/15 !text-amber-200 shadow-[inset_3px_0_0_0_#fbbf24]' : ''">
+        <span class="flex items-center gap-3">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="l.icon" /></svg>
+          {{ l.label }}
+        </span>
+        <span v-if="l.badge && pending > 0" class="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold text-white">{{ pending }}</span>
+      </RouterLink>
+    </div>
+
+    <div class="ml-auto flex flex-wrap items-center gap-3 lg:ml-0 lg:mt-auto lg:flex-col lg:items-stretch">
+      <RouterLink to="/profile" class="rounded-xl border border-white/10 bg-white/5 px-4 py-3 transition hover:bg-white/10">
+        <span class="block text-[11px] text-slate-400">Signed in as</span>
+        <span class="block truncate text-sm font-semibold" :title="auth.user?.email ?? ''">{{ name }}</span>
+      </RouterLink>
+      <button class="px-2 py-2 text-left text-sm text-slate-400 hover:text-white" @click="handleLogout">Log out</button>
     </div>
   </nav>
 
