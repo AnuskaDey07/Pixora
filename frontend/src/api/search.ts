@@ -11,6 +11,7 @@ export interface SearchResponse {
   query?: string
   reference_id?: string
   results: SearchResult[]
+  more?: SearchResult[]
   count: number
 }
 
