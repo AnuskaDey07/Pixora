@@ -23,6 +23,15 @@ TEXT_SCORE_MARGIN = 0.04  # max drop from the best match
 search_bp = Blueprint("search", __name__, url_prefix="/api/search")
 
 
+def _parse_limit(value, default: int = 20, maximum: int = 50) -> int:
+    """Clamp a client-supplied limit to 1..maximum; fall back to default."""
+    try:
+        limit = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return max(1, min(limit, maximum))
+
+
 def _safe_score(distance) -> float | None:
     """1 - distance, or None if the value is NaN (zero-vector embeddings)."""
     s = 1.0 - float(distance)
@@ -37,7 +46,7 @@ def semantic(user: User):
     """Semantic search over the user's images using a text query."""
     data = request.get_json(silent=True) or {}
     query = (data.get("query") or "").strip()
-    limit = min(int(data.get("limit", 20)), 50)
+    limit = _parse_limit(data.get("limit"))
 
     if not query:
         return jsonify(error="empty_query"), 400
@@ -93,7 +102,7 @@ def similar(user: User):
     """Find images similar to a given image by CLIP embedding."""
     data = request.get_json(silent=True) or {}
     image_id = data.get("image_id")
-    limit = min(int(data.get("limit", 20)), 50)
+    limit = _parse_limit(data.get("limit"))
 
     if not image_id:
         return jsonify(error="missing_image_id"), 400
