@@ -58,8 +58,7 @@
             <div class="mt-1.5 flex gap-2"><span v-for="l in weekLabels" :key="l" class="flex-1 text-center text-[11px] text-[#BFB8E0]">{{ l }}</span></div>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button class="h-12 flex-[1_1_140px] rounded-xl border border-[#4C3A8C] text-[13px] font-semibold text-[#F2F3F8] hover:bg-white/5 disabled:opacity-50" :disabled="busy" @click="patch({ role: selected.role === 'admin' ? 'user' : 'admin' })">{{ selected.role === 'admin' ? 'Make regular user' : 'Make admin' }}</button>
-            <button class="h-12 flex-[1_1_140px] rounded-xl text-[13px] font-semibold disabled:opacity-50" :class="selected.is_active ? 'bg-[#FF8FA3]/20 text-[#FF8FA3]' : 'bg-[#5FE0A8]/20 text-[#5FE0A8]'" :disabled="busy" @click="patch({ is_active: !selected.is_active })">{{ selected.is_active ? 'Disable account' : 'Enable account' }}</button>
+            <button class="h-12 flex-[1_1_100%] rounded-xl text-[13px] font-semibold disabled:opacity-50" :class="selected.is_active ? 'bg-[#FF8FA3]/20 text-[#FF8FA3]' : 'bg-[#5FE0A8]/20 text-[#5FE0A8]'" :disabled="busy" @click="patch(selected, { is_active: !selected.is_active })">{{ selected.is_active ? 'Disable account' : 'Enable account' }}</button>
           </div>
           <p v-if="notice" class="text-sm text-[#FFC86B]">{{ notice }}</p>
         </template>
@@ -71,6 +70,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { listUsers, listAllJobs, updateUser, type AdminUser } from '@/api/admin'
+import { askConfirm, notify } from '@/composables/useToast'
 
 interface JobLite { user_id: string; status: string; created_at: string | null }
 const users = ref<AdminUser[]>([])
@@ -141,16 +141,33 @@ async function load() {
   }
 }
 
-async function patch(p: { is_active?: boolean; role?: 'user' | 'admin' }) {
-  if (!selected.value) return
+type Patch = { is_active: boolean }
+
+function confirmFor(u: AdminUser, p: Patch) {
+  if (!p.is_active) return { title: 'Disable this account?', message: `${u.email} gets a notice and is signed out within seconds. They can't log in again until you enable the account.`, confirmLabel: 'Disable account', danger: true }
+  return null
+}
+
+function doneText(u: AdminUser, p: Patch) {
+  return p.is_active ? `${u.email} enabled` : `${u.email} disabled`
+}
+
+async function patch(target: AdminUser, p: Patch, silent = false) {
+  if (!silent) {
+    const c = confirmFor(target, p)
+    if (c && !(await askConfirm(c))) return
+  }
+  const before: Patch = { is_active: target.is_active }
   busy.value = true
   notice.value = null
   try {
-    await updateUser(selected.value.id, p)
+    await updateUser(target.id, p)
     await load()
+    notify(silent ? 'Change undone' : doneText(target, p), silent ? { kind: 'info', duration: 2500 } : { actionLabel: 'Undo', onAction: () => patch(target, before, true) })
   } catch (e: any) {
     const code = e?.response?.data?.error
     notice.value = code === 'cannot_modify_self' ? "You can't change your own account." : (code ?? 'Update failed')
+    notify(notice.value as string, { kind: 'error' })
   } finally {
     busy.value = false
   }
