@@ -11,6 +11,7 @@ from app.ml.base import MLResult
 MODEL_ID = "ViT-B/16"
 MODEL_NAME = "clip-vit-base-patch16"
 DIM = 512
+TEMPLATES = ("{}", "a photo of {}", "a close-up photo of {}", "an image of {}")
 
 _model = None
 _preprocess = None
@@ -40,9 +41,12 @@ def embed_text(text: str) -> list[float]:
     import torch
 
     model, _ = _load()
-    tokens = clip.tokenize([text], truncate=True)
+    prompts = [t.format(text.strip()) for t in TEMPLATES]
+    tokens = clip.tokenize(prompts, truncate=True)
     with torch.no_grad():
-        return _to_list(model.encode_text(tokens))
+        features = model.encode_text(tokens)
+        features = features / features.norm(dim=-1, keepdim=True)
+        return _to_list(features.mean(dim=0, keepdim=True))
 
 
 def embed(image: Image.Image, params: dict) -> MLResult:
