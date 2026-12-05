@@ -7,7 +7,7 @@ from celery import shared_task
 from PIL import Image
 
 from app.extensions import db
-from app.ml import _stub as ml
+from app.ml.embed import embed, embed_text
 from app.models.embedding import Embedding
 from app.models.image import Image as ImageModel
 from app.models.job import Job
@@ -34,7 +34,7 @@ def embed_task(self, job_id: str) -> str:
         img = Image.open(io.BytesIO(raw))
         img.load()
 
-        result = ml.embed(img, job.params or {})
+        result = embed(img, job.params or {})
         if not result.ok or not result.output:
             jobs.mark_failed(job, error=result.error or "ml_error")
             return "failed"
@@ -60,3 +60,8 @@ def embed_task(self, job_id: str) -> str:
     except Exception as exc:
         jobs.mark_failed(job, error=str(exc))
         raise
+
+
+@shared_task(name="app.tasks.search.embed_text_task")
+def embed_text_task(text: str) -> list[float]:
+    return embed_text(text)
