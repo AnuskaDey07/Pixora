@@ -2,18 +2,18 @@
   <div class="space-y-4">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-semibold">Users</h1>
+        <h1 class="font-display text-3xl font-bold tracking-tight text-white">Users</h1>
         <p class="text-sm text-white/60">{{ filtered.length }} of {{ users.length }} accounts</p>
       </div>
       <div class="flex gap-2">
         <input v-model="q" type="search" placeholder="Search email…"
-          class="w-64 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white placeholder-white/30 focus:border-amber-400/50 focus:outline-none" />
+          class="w-64 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white placeholder-white/30 focus:border-brand-400/50 focus:outline-none" />
         <button class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-sm text-emerald-300 hover:bg-emerald-500/20"
           @click="downloadCsv" :disabled="!filtered.length">Export CSV</button>
       </div>
     </header>
 
-    <section class="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl">
+    <section class="rounded-2xl border border-white/10 bg-surface-900/70 backdrop-blur">
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
           <thead class="text-left text-xs uppercase tracking-wide text-white/40">
@@ -30,7 +30,7 @@
               <td class="px-5 py-3 text-white/80">{{ u.email }}</td>
               <td class="px-5 py-3">
                 <span class="rounded-full px-2 py-0.5 text-xs"
-                  :class="u.role === 'admin' ? 'bg-amber-500/20 text-amber-300' : 'bg-white/10 text-white/60'">
+                  :class="u.role === 'admin' ? 'bg-brand-500/20 text-brand-300' : 'bg-white/10 text-white/60'">
                   {{ u.role }}
                 </span>
               </td>
