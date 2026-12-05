@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { semanticSearch, similarSearch, type SearchResult } from '@/api/search'
 
 const route = useRoute()
 const query = ref('')
 const results = ref<SearchResult[]>([])
+const more = ref<SearchResult[]>([])
+const showMore = ref(false)
+const visible = computed(() => (showMore.value ? [...results.value, ...more.value] : results.value))
 const loading = ref(false)
 const error = ref<string | null>(null)
 const mode = ref<'semantic' | 'similar' | null>(null)
@@ -17,9 +20,12 @@ async function search() {
   loading.value = true
   error.value = null
   mode.value = 'semantic'
+  more.value = []
+  showMore.value = false
   try {
     const res = await semanticSearch(query.value, 30)
     results.value = res?.results ?? []
+    more.value = res?.more ?? []
   } catch (e: any) {
     error.value = e?.response?.data?.error ?? 'search_failed'
     results.value = []
@@ -32,9 +38,12 @@ async function similar(imageId: string) {
   loading.value = true
   error.value = null
   mode.value = 'similar'
+  more.value = []
+  showMore.value = false
   try {
     const res = await similarSearch(imageId, 30)
     results.value = res?.results ?? []
+    more.value = res?.more ?? []
   } catch (e: any) {
     error.value = e?.response?.data?.error ?? 'similar_failed'
     results.value = []
@@ -48,11 +57,10 @@ function useSuggestion(s: string) {
   search()
 }
 
-function matchLabel(score: number) {
-  const s = Number(score)
-  if (s >= 0.3) return { text: 'Strong match', cls: 'text-emerald-300' }
-  if (s >= 0.2) return { text: 'Good match', cls: 'text-cyan-300' }
-  return { text: 'Weak match', cls: 'text-slate-400' }
+function matchLabel(r: SearchResult) {
+  return more.value.some((m) => m.image_id === r.image_id)
+    ? { text: 'Possible match', cls: 'text-slate-400' }
+    : { text: 'Strong match', cls: 'text-emerald-300' }
 }
 
 onMounted(() => {
@@ -87,8 +95,8 @@ onMounted(() => {
 
     <p v-if="loading" class="py-10 text-center text-slate-400">Searching…</p>
 
-    <div v-else-if="results.length > 0" class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-      <article v-for="r in results" :key="r.image_id"
+    <div v-else-if="visible.length > 0" class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+      <article v-for="r in visible" :key="r.image_id"
         class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
         <div class="aspect-square bg-slate-950">
           <img v-if="r.thumb_url" :src="r.thumb_url" :alt="r.filename ?? 'result'" class="h-full w-full object-cover" />
@@ -96,7 +104,7 @@ onMounted(() => {
         </div>
         <div class="space-y-2 p-3">
           <div class="truncate text-sm font-semibold">{{ r.filename ?? r.image_id.slice(0, 8) }}</div>
-          <div class="text-xs" :class="matchLabel(r.score).cls">{{ matchLabel(r.score).text }}</div>
+          <div class="text-xs" :class="matchLabel(r).cls">{{ matchLabel(r).text }}</div>
           <div class="flex gap-2">
             <RouterLink :to="{ name: 'editor', query: { image: r.image_id } }"
               class="flex-1 rounded-xl bg-violet-800/70 py-3 text-center text-sm font-semibold hover:bg-violet-700">Edit</RouterLink>
@@ -108,7 +116,12 @@ onMounted(() => {
     </div>
 
     <div v-else class="rounded-2xl border-2 border-dashed border-slate-700 p-12 text-center text-slate-400">
-      {{ mode !== null ? 'No results for that query.' : 'Describe what you are looking for, or open Similar on any image.' }}
+      {{ mode !== null ? 'No strong matches.' : 'Describe what you are looking for, or open Similar on any image.' }}
+    </div>
+
+    <div v-if="!loading && !showMore && more.length > 0" class="text-center">
+      <button type="button" @click="showMore = true"
+        class="rounded-xl border border-slate-700 px-6 py-3 text-sm hover:border-brand-500">Show more results ({{ more.length }})</button>
     </div>
   </div>
 </template>

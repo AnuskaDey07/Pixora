@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import io
 import uuid
+from functools import lru_cache
+from types import SimpleNamespace
 
 from flask import Blueprint, jsonify, request
 from sqlalchemy import select
@@ -13,6 +15,7 @@ from app.models.embedding import Embedding
 from app.models.image import Image as ImageModel
 from app.models.user import User
 from app.services import storage
+from app.services.ranking import rank_similar
 from app.tasks.celery_app import celery_app
 
 
@@ -20,6 +23,9 @@ MIN_TEXT_SCORE = 0.245  # absolute floor for text-to-image matches
 TEXT_SCORE_MARGIN = 0.09  # max drop from the best match
 
 
+MAX_MORE = 12  # weaker results offered behind 'Show more'
+
+MIN_SIMILAR_SCORE = 0.40  # floor for the blended image-to-image score
 search_bp = Blueprint("search", __name__, url_prefix="/api/search")
 
 
@@ -40,6 +46,24 @@ def _safe_score(distance) -> float | None:
     return s
 
 
+def _serialize(row) -> dict:
+    return {
+        "image_id": str(row.id),
+        "filename": row.filename,
+        "score": _safe_score(row.distance),
+        "thumb_url": storage.presigned_url("thumbs", row.thumb_key, 3600)
+        if row.thumb_key
+        else None,
+    }
+
+
+@lru_cache(maxsize=1)
+def _word_vectors() -> list[list[float]]:
+    """Fetch tag word embeddings from the search worker (cached after success)."""
+    task = celery_app.send_task("app.tasks.search.embed_words_task", queue="search", expires=55)
+    return task.get(timeout=55)
+
+
 @search_bp.post("/semantic")
 @require_auth
 def semantic(user: User):
@@ -52,7 +76,7 @@ def semantic(user: User):
         return jsonify(error="empty_query"), 400
 
     task = celery_app.send_task(
-        "app.tasks.search.embed_text_task", args=[query], queue="ml", expires=55
+        "app.tasks.search.embed_text_task", args=[query], queue="search", expires=55
     )
     try:
         qvec = task.get(timeout=55)
@@ -74,26 +98,14 @@ def semantic(user: User):
 
     rows = db.session.execute(stmt).all()
 
-    if rows:
-        best = _safe_score(rows[0].distance) or 0.0
-        cutoff = max(MIN_TEXT_SCORE, best - TEXT_SCORE_MARGIN)
-        rows = [r for r in rows if (_safe_score(r.distance) or 0.0) >= cutoff]
+    best = (_safe_score(rows[0].distance) or 0.0) if rows else 0.0
+    cutoff = max(MIN_TEXT_SCORE, best - TEXT_SCORE_MARGIN)
+    strong, weak = [], []
+    for row in rows:
+        matched = (_safe_score(row.distance) or 0.0) >= cutoff
+        (strong if matched else weak).append(_serialize(row))
 
-    return jsonify(
-        query=query,
-        results=[
-            {
-                "image_id": str(row.id),
-                "filename": row.filename,
-                "score": _safe_score(row.distance),
-                "thumb_url": storage.presigned_url("thumbs", row.thumb_key, 3600)
-                if row.thumb_key
-                else None,
-            }
-            for row in rows
-        ],
-        count=len(rows),
-    )
+    return jsonify(query=query, results=strong, more=weak[:MAX_MORE], count=len(strong))
 
 
 @search_bp.post("/similar")
@@ -120,34 +132,28 @@ def similar(user: User):
     if ref_emb is None:
         return jsonify(error="no_embedding", hint="run embed job first"), 400
 
-    stmt = (
-        select(
-            ImageModel.id,
-            ImageModel.filename,
-            ImageModel.thumb_key,
-            Embedding.vector.cosine_distance(ref_emb.vector).label("distance"),
-        )
+    rows = db.session.execute(
+        select(ImageModel.id, ImageModel.filename, ImageModel.thumb_key, Embedding.vector)
         .join(Embedding, Embedding.image_id == ImageModel.id)
         .where(ImageModel.user_id == user.id)
         .where(ImageModel.id != ref.id)
-        .order_by("distance")
-        .limit(limit)
-    )
+    ).all()
 
-    rows = db.session.execute(stmt).all()
+    try:
+        words = _word_vectors()
+    except Exception:
+        return jsonify(error="embedding_failed"), 503
 
-    return jsonify(
-        reference_id=str(ref.id),
-        results=[
-            {
-                "image_id": str(row.id),
-                "filename": row.filename,
-                "score": _safe_score(row.distance),
-                "thumb_url": storage.presigned_url("thumbs", row.thumb_key, 3600)
-                if row.thumb_key
-                else None,
-            }
-            for row in rows
-        ],
-        count=len(rows),
-    )
+    scores = rank_similar(ref_emb.vector, [row.vector for row in rows], words)
+    ranked = sorted(zip(scores, rows), key=lambda pair: pair[0], reverse=True)
+
+    strong, weak = [], []
+    for score, row in ranked:
+        matched = score >= MIN_SIMILAR_SCORE
+        bucket, cap = (strong, limit) if matched else (weak, MAX_MORE)
+        if len(bucket) < cap:
+            bucket.append(_serialize(SimpleNamespace(
+                id=row.id, filename=row.filename, thumb_key=row.thumb_key, distance=1.0 - score
+            )))
+
+    return jsonify(reference_id=str(ref.id), results=strong, more=weak, count=len(strong))
