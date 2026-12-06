@@ -24,7 +24,8 @@ onnxruntime==1.19.2
 rembg==2.0.59
 
 # Force redis to stay at a version compatible with Celery/kombu
-redis>=6.1.0diffusers
+redis>=6.1.0
+diffusers
 accelerate
 safetensors
 controlnet-aux
