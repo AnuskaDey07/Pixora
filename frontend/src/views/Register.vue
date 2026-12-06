@@ -3,24 +3,71 @@ import hero from '@/assets/hero.jpg'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import PasswordInput from '@/components/PasswordInput.vue'
+import OtpInput from '@/components/OtpInput.vue'
 
 const email = ref('')
 const password = ref('')
 const localError = ref<string | null>(null)
+const showOtpModal = ref(false)
+const otpCode = ref('')
+const isVerifying = ref(false)
+const isSendingOtp = ref(false)
+const successMessage = ref<string | null>(null)
 
 const auth = useAuthStore()
 const router = useRouter()
 
-async function submit() {
-  localError.value = null
+async function handleInitialSubmit() {
+  localError.value = null; isSendingOtp.value = true
   try {
-    await auth.register(email.value, password.value)
-    router.push('/dashboard')
-  } catch {
-    localError.value = auth.error ?? 'register_failed'
+    const res = await fetch('/api/auth/send-otp', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.value })
+    })
+    const data = await res.json()
+    if (!res.ok) { localError.value = data.error || 'Failed to send OTP'; return }
+    showOtpModal.value = true
+  } catch (err) {
+    localError.value = 'Network error. Try again.'
+  } finally { isSendingOtp.value = false }
+}
+
+async function handleVerifyOtp() {
+  if (isVerifying.value || otpCode.value.length !== 6) return
+  isVerifying.value = true; localError.value = null
+  try {
+    const res = await fetch('/api/auth/register-with-otp', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.value, password: password.value, otp: otpCode.value })
+    })
+    const data = await res.json()
+    if (!res.ok) {
+      localError.value = data.error === "email_taken" ? "Email already registered." : data.error || 'Invalid OTP'
+      isVerifying.value = false; return
+    }
+    successMessage.value = "Email verified! Account created successfully."
+    setTimeout(async () => {
+      try { await auth.login(email.value, password.value); router.push('/dashboard') } 
+      catch { router.push('/login') }
+    }, 2500)
+  } catch (err) {
+    localError.value = 'Registration failed'; isVerifying.value = false
   }
 }
+
+async function resendOtp() {
+  localError.value = null
+  try {
+    const res = await fetch('/api/auth/resend-otp', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.value })
+    })
+    if (res.ok) { alert("New OTP sent!"); otpCode.value = '' } 
+    else { const d = await res.json(); localError.value = d.error }
+  } catch { localError.value = 'Failed to resend' }
+}
+
+function cancelOtp() { showOtpModal.value = false; otpCode.value = ''; localError.value = null }
 </script>
 
 <template>
@@ -28,51 +75,46 @@ async function submit() {
     <aside class="hidden flex-col justify-between gap-8 bg-[#1a0b3b] p-14 lg:flex">
       <RouterLink to="/" class="font-display text-2xl font-bold">Pixora</RouterLink>
       <h2 class="font-display text-5xl font-bold leading-tight">One studio for every image job.</h2>
-      <img :src="hero" alt="Painting of Lord Krishna holding a golden flute" class="w-full max-w-xl rounded-3xl" />
+      <img :src="hero" class="w-full max-w-xl rounded-3xl" />
       <p class="text-slate-300">Generate, erase, cut out, dehaze, detect and search.</p>
     </aside>
     <div class="flex items-center justify-center p-6">
-    <div class="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/60 p-8">
-      <h1 class="text-2xl font-bold">
-        <span class="text-brand-400">Pixora</span>
-      </h1>
-      <p class="mt-1 text-sm text-slate-400">Create your account</p>
-
-      <form @submit.prevent="submit" class="mt-6 space-y-4">
-        <div>
-          <label class="block text-xs uppercase tracking-wide text-slate-400">Email</label>
-          <input
-            v-model="email"
-            type="email"
-            required
-            autocomplete="email"
-            class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500"
-          />
-        </div>
-
-        <div>
-          <label class="block text-xs uppercase tracking-wide text-slate-400">Password</label>
-          <PasswordInput v-model="password" required :minlength="8" autocomplete="new-password"
-            input-class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
-          <p class="mt-1 text-xs text-slate-500">At least 8 characters</p>
-        </div>
-
-        <div v-if="localError" class="rounded-md bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
-          {{ localError }}
-        </div>
-
-        <button
-          type="submit"
-          :disabled="auth.loading"
-          class="w-full rounded-md bg-cta px-4 py-3 font-medium text-white hover:bg-brand-500 disabled:opacity-50"
-        >{{ auth.loading ? 'Creating…' : 'Create account' }}</button>
-      </form>
-
-      <p class="mt-4 text-center text-sm text-slate-500">
-        Already have an account?
-        <RouterLink to="/login" class="text-brand-400 hover:underline">Sign in</RouterLink>
-      </p>
+      <div class="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/60 p-8">
+        <h1 class="text-2xl font-bold"><span class="text-brand-400">Pixora</span></h1>
+        <p class="mt-1 text-sm text-slate-400">Create your account</p>
+        <form @submit.prevent="handleInitialSubmit" class="mt-6 space-y-4">
+          <div>
+            <label class="block text-xs uppercase tracking-wide text-slate-400">Email</label>
+            <input v-model="email" type="email" required class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs uppercase tracking-wide text-slate-400">Password</label>
+            <input v-model="password" type="password" required minlength="8" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
+            <p class="mt-1 text-xs text-slate-500">At least 8 characters</p>
+          </div>
+          <div v-if="localError" class="rounded-md bg-rose-500/10 px-3 py-2 text-sm text-rose-300">{{ localError }}</div>
+          <button type="submit" :disabled="isSendingOtp || auth.loading" class="w-full rounded-md bg-cta px-4 py-3 font-medium text-white hover:bg-brand-500 disabled:opacity-50">
+            {{ isSendingOtp ? 'Sending code…' : 'Create account' }}
+          </button>
+        </form>
+        <p class="mt-4 text-center text-sm text-slate-500">Already have an account? <RouterLink to="/login" class="text-brand-400 hover:underline">Sign in</RouterLink></p>
+      </div>
     </div>
+  </div>
+  <div v-if="showOtpModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+    <div class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-8 shadow-2xl">
+      <h2 class="text-center text-2xl font-bold text-white">Verify your email</h2>
+      <p class="mt-2 text-center text-sm text-slate-400">Enter the 6-digit code sent to <br/> <span class="font-medium text-brand-400">{{ email }}</span></p>
+      <div class="mt-8"><OtpInput v-model="otpCode" @complete="handleVerifyOtp" /></div>
+      <div v-if="localError" class="mt-4 rounded-md bg-rose-500/10 px-3 py-2 text-center text-sm text-rose-300">{{ localError }}</div>
+      <div v-if="successMessage" class="mt-4 rounded-md bg-green-500/10 px-3 py-2 text-center text-sm text-green-300">{{ successMessage }}</div>
+      <button v-if="!successMessage" @click="handleVerifyOtp" :disabled="isVerifying || otpCode.length !== 6" class="mt-6 w-full rounded-md bg-brand-600 px-4 py-3 font-medium text-white hover:bg-brand-500 disabled:opacity-50">
+        {{ isVerifying ? 'Verifying…' : 'Verify Email' }}
+      </button>
+      <div v-if="!successMessage" class="mt-4 flex items-center justify-between text-sm">
+        <button @click="resendOtp" class="text-brand-400 hover:underline">Resend OTP</button>
+        <button @click="cancelOtp" class="text-slate-500 hover:text-slate-300">Cancel</button>
+      </div>
     </div>
   </div>
 </template>

@@ -8,11 +8,13 @@ from app.models.job import Job
 from app.models.user import User
 from app.models.payment import Payment
 from app.models.conversation import Conversation, Message, Step
+from app.models.otp import OTPVerification
 
 __all__ = [
     "UUIDMixin",
     "TimestampMixin",
     "User",
+    "OTPVerification",
     "Payment",
     "Image",
     "Job",
