@@ -1,78 +1,81 @@
 import time
+import gc
 import torch
 from PIL import Image
 from .base import MLResult
 
 _pipe = None
-_device = None
-_profile = None
 
 def _load():
-    global _pipe, _device, _profile
+    global _pipe
     if _pipe is None:
-        # 1. Detect GPU/CPU
-        _device = "cuda" if torch.cuda.is_available() else "cpu"
-        _profile = "gpu" if _device == "cuda" else "cpu"
+        from diffusers import StableDiffusionXLPipeline, UNet2DConditionModel, EulerDiscreteScheduler
+        from huggingface_hub import hf_hub_download
+        from safetensors.torch import load_file
+
+        # 1. Hardware check
+        if not torch.cuda.is_available():
+            raise RuntimeError("SDXL-Lightning requires a GPU (CUDA) to run efficiently. No GPU found.")
         
-        # 2. Define Models based on hardware
-        CPU_MODEL = "stabilityai/sd-turbo"
-        GPU_MODEL = "SG161222/RealVisXL_V5.0"
+        BASE = "stabilityai/stable-diffusion-xl-base-1.0"
+        REPO = "ByteDance/SDXL-Lightning"
+        CKPT = "sdxl_lightning_4step_unet.safetensors"
+        dtype = torch.float16
+
+        # 2. Load custom UNet weights
+        unet = UNet2DConditionModel.from_config(BASE, subfolder="unet").to("cpu", dtype)
+        unet.load_state_dict(load_file(hf_hub_download(REPO, CKPT), device="cpu"))
+
+        # 3. Load the pipeline
+        _pipe = StableDiffusionXLPipeline.from_pretrained(
+            BASE, unet=unet, torch_dtype=dtype, variant="fp16"
+        )
         
-        MODEL_ID = GPU_MODEL if _profile == "gpu" else CPU_MODEL
-        dtype = torch.float16 if _device == "cuda" else torch.float32
-        
-        from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline
-        
-        # 3. Load the correct pipeline
-        if _profile == "cpu":
-            _pipe = StableDiffusionPipeline.from_pretrained(
-                MODEL_ID, torch_dtype=dtype, use_safetensors=True, low_cpu_mem_usage=True
-            )
-            _pipe.enable_attention_slicing()
-        else:
-            _pipe = StableDiffusionXLPipeline.from_pretrained(
-                MODEL_ID, torch_dtype=dtype, variant="fp16", use_safetensors=True, 
-                low_cpu_mem_usage=True, add_watermarker=False
-            )
-            _pipe.enable_attention_slicing()
-            
+        # 4. Set the Lightning Scheduler
+        _pipe.scheduler = EulerDiscreteScheduler.from_config(
+            _pipe.scheduler.config, timestep_spacing="trailing"
+        )
+
+        # 5. Move to GPU and optimize
+        _pipe.to("cuda")
         _pipe.set_progress_bar_config(disable=True)
-        _pipe = _pipe.to(_device)
         
-    return _pipe, _device, _profile
+        del unet
+        gc.collect()
+        torch.cuda.empty_cache()
+        
+    return _pipe
 
 def generate(image: Image.Image | None, params: dict) -> MLResult:
     try:
         start = time.time()
-        pipe, device, profile = _load()
+        pipe = _load()
         
         prompt = params.get("prompt", "").strip()
         if not prompt:
             return MLResult(ok=False, error="prompt cannot be empty")
             
-        # Default parameters based on hardware profile
-        if profile == "cpu":
-            width, height = 512, 512
-            steps = int(params.get("steps", 2))
-            guidance = float(params.get("guidance", 0.0))
-        else:
-            width, height = 1024, 1024
-            steps = int(params.get("steps", 25))
-            guidance = float(params.get("guidance", 5.0))
-            
+        # Defaults based on the notebook
+        width = int(params.get("width", 1024))
+        height = int(params.get("height", 1024))
+        
+        # Lightning is strictly a 4-step model with guidance 0.0
+        steps = int(params.get("steps", 4))
+        guidance = 0.0 
+        
         seed = params.get("seed", -1)
         if seed < 0:
             import secrets
             seed = secrets.randbelow(2**31 - 1)
             
-        generator = torch.Generator(device=device).manual_seed(int(seed))
+        generator = torch.Generator(device="cuda").manual_seed(int(seed))
         
         # Run inference
         with torch.inference_mode():
             out = pipe(
                 prompt=prompt,
-                negative_prompt=params.get("negative_prompt", "") or None,
-                width=width, height=height,
+                width=width,
+                height=height,
                 num_inference_steps=steps,
                 guidance_scale=guidance,
                 generator=generator
@@ -84,8 +87,7 @@ def generate(image: Image.Image | None, params: dict) -> MLResult:
             ok=True, 
             output=out, 
             meta={
-                "model": "RealVisXL" if profile == "gpu" else "SD-Turbo", 
-                "profile": profile,
+                "model": "SDXL-Lightning-4step", 
                 "seed": seed,
                 "elapsed_ms": elapsed
             }
