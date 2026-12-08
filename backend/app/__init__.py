@@ -5,6 +5,7 @@ from flask import Flask, jsonify
 
 from app.config import get_settings
 from app.extensions import cors, db, jwt, limiter, migrate, mail
+from app.api.chat import chat_bp
 
 
 def create_app() -> Flask:
@@ -62,7 +63,9 @@ def create_app() -> Flask:
     app.register_blueprint(images_bp)
     app.register_blueprint(jobs_bp)
     app.register_blueprint(search_bp)
-    app.register_blueprint(payments_bp) # Make sure this is here
+    app.register_blueprint(payments_bp) 
+    # Make sure this is here
+    app.register_blueprint(chat_bp)
 
     @app.errorhandler(404)
     def _not_found(_):

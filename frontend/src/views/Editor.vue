@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -21,6 +20,7 @@ const route = useRoute()
 const images = useImagesStore()
 const editor = useEditorStore()
 
+// --- Editor State ---
 const isFullScreen = ref(false)
 const zoomLevel = ref(1)
 const view = ref<'result' | 'original'>('result')
@@ -188,9 +188,14 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
         <h1 class="font-display text-3xl font-bold tracking-tight text-white">Studio</h1>
         <p class="mt-1 text-sm text-slate-400">Pick a tool, tune it, press run.</p>
       </div>
-      <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-300">
-        {{ editor.runningCount }} of 3 jobs running
-      </span>
+      <div class="flex items-center gap-3">
+        <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-300">
+          {{ editor.runningCount }} of 3 jobs running
+        </span>
+        <RouterLink to="/chat" class="rounded-full bg-brand-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-500 transition">
+          Open AI Chat
+        </RouterLink>
+      </div>
     </div>
 
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-[230px_minmax(0,1fr)_320px]">
@@ -322,107 +327,109 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
         </div>
       </section>
 
-      <!-- Settings -->
-      <aside class="flex h-fit flex-col gap-4 rounded-3xl border border-white/10 bg-surface-900/70 p-5 backdrop-blur">
-        <div>
-          <h2 class="font-display text-xl font-bold text-white">{{ toolInfo.label }}</h2>
-          <p class="mt-1 text-sm text-slate-400">{{ toolInfo.hint }}</p>
-        </div>
+      <!-- Right Sidebar (Settings Only) -->
+      <aside class="flex h-fit flex-col gap-4">
+        
+        <div class="rounded-3xl border border-white/10 bg-surface-900/70 p-5 backdrop-blur">
+          <div>
+            <h2 class="font-display text-xl font-bold text-white">{{ toolInfo.label }}</h2>
+            <p class="mt-1 text-sm text-slate-400">{{ toolInfo.hint }}</p>
+          </div>
 
-        <div class="grid grid-cols-2 gap-3">
-          <template v-if="editor.tool === 'resize'">
-            <label class="text-sm"><span class="mb-1 block text-slate-400">Width</span>
-              <input type="number" v-model.number="editor.params.width as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
-            <label class="text-sm"><span class="mb-1 block text-slate-400">Height</span>
-              <input type="number" v-model.number="editor.params.height as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
-          </template>
-
-          <template v-else-if="editor.tool === 'convert'">
-            <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Format</span>
-              <select v-model="editor.params.format as string" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition">
-                <option>PNG</option><option>JPEG</option><option>WEBP</option>
-              </select></label>
-          </template>
-
-          <template v-else-if="editor.tool === 'detect_objects'">
-            <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Minimum confidence (0.01 to 1)</span>
-              <input type="number" step="0.05" min="0.01" max="1"
-                v-model.number="editor.params.confidence_threshold as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
-          </template>
-
-          <template v-else-if="['generate', 'img2img', 'inpaint', 'controlnet'].includes(editor.tool)">
-            <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Describe it</span>
-              <textarea v-model="editor.params.prompt as string" rows="5" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition"></textarea></label>
-            <template v-if="editor.tool === 'generate'">
+          <div class="mt-4 grid grid-cols-2 gap-3">
+            <template v-if="editor.tool === 'resize'">
               <label class="text-sm"><span class="mb-1 block text-slate-400">Width</span>
                 <input type="number" v-model.number="editor.params.width as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
               <label class="text-sm"><span class="mb-1 block text-slate-400">Height</span>
                 <input type="number" v-model.number="editor.params.height as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
             </template>
-            <label v-if="editor.tool === 'img2img'" class="col-span-2 text-sm">
-              <span class="mb-1 block text-slate-400">Strength (0 to 1)</span>
-              <input type="number" step="0.05" min="0" max="1" v-model.number="editor.params.strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
-            </label>
-            <label v-if="editor.tool === 'controlnet'" class="col-span-2 text-sm">
-              <span class="mb-1 block text-slate-400">Control strength</span>
-              <input type="number" step="0.1" v-model.number="editor.params.control_strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
-            </label>
-          </template>
 
-          <template v-else-if="editor.tool === 'dehaze'">
-            <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Scene</span>
-              <select v-model="editor.params.dataset as string" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition">
-                <option value="OTS">Outdoor (OTS)</option>
-                <option value="ohaze">O-HAZE</option>
-                <option value="densehaze">Dense haze</option>
-                <option value="ITS">Indoor (ITS, needs size L)</option>
-              </select></label>
-            <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Model size</span>
-              <select v-model="editor.params.size as string" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition">
-                <option value="B">B (faster)</option>
-                <option value="L">L (higher quality, slower)</option>
-              </select></label>
-            <p class="col-span-2 text-xs text-slate-500">Indoor (ITS) needs size L. The others work with B.</p>
-          </template>
+            <template v-else-if="editor.tool === 'convert'">
+              <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Format</span>
+                <select v-model="editor.params.format as string" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition">
+                  <option>PNG</option><option>JPEG</option><option>WEBP</option>
+                </select></label>
+            </template>
 
-          <template v-else>
-            <div class="col-span-2 rounded-xl border border-dashed border-white/10 p-4 text-center text-sm text-slate-500">
-              No settings needed. Just press run.
+            <template v-else-if="editor.tool === 'detect_objects'">
+              <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Minimum confidence (0.01 to 1)</span>
+                <input type="number" step="0.05" min="0.01" max="1"
+                  v-model.number="editor.params.confidence_threshold as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
+            </template>
+
+            <template v-else-if="['generate', 'img2img', 'inpaint', 'controlnet'].includes(editor.tool)">
+              <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Describe it</span>
+                <textarea v-model="editor.params.prompt as string" rows="5" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition"></textarea></label>
+              <template v-if="editor.tool === 'generate'">
+                <label class="text-sm"><span class="mb-1 block text-slate-400">Width</span>
+                  <input type="number" v-model.number="editor.params.width as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
+                <label class="text-sm"><span class="mb-1 block text-slate-400">Height</span>
+                  <input type="number" v-model.number="editor.params.height as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
+              </template>
+              <label v-if="editor.tool === 'img2img'" class="col-span-2 text-sm">
+                <span class="mb-1 block text-slate-400">Strength (0 to 1)</span>
+                <input type="number" step="0.05" min="0" max="1" v-model.number="editor.params.strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
+              </label>
+              <label v-if="editor.tool === 'controlnet'" class="col-span-2 text-sm">
+                <span class="mb-1 block text-slate-400">Control strength</span>
+                <input type="number" step="0.1" v-model.number="editor.params.control_strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
+              </label>
+            </template>
+
+            <template v-else-if="editor.tool === 'dehaze'">
+              <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Scene</span>
+                <select v-model="editor.params.dataset as string" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition">
+                  <option value="OTS">Outdoor (OTS)</option>
+                  <option value="ohaze">O-HAZE</option>
+                  <option value="densehaze">Dense haze</option>
+                  <option value="ITS">Indoor (ITS, needs size L)</option>
+                </select></label>
+              <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Model size</span>
+                <select v-model="editor.params.size as string" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition">
+                  <option value="B">B (faster)</option>
+                  <option value="L">L (higher quality, slower)</option>
+                </select></label>
+              <p class="col-span-2 text-xs text-slate-500">Indoor (ITS) needs size L. The others work with B.</p>
+            </template>
+
+            <template v-else>
+              <div class="col-span-2 rounded-xl border border-dashed border-white/10 p-4 text-center text-sm text-slate-500">
+                No settings needed. Just press run.
+              </div>
+            </template>
+          </div>
+
+          <button v-if="!editor.currentState.busy" @click="run" :disabled="!hasImage && editor.tool !== 'generate'"
+            class="mt-4 h-12 w-full rounded-2xl bg-cta text-sm font-semibold text-white shadow-glow-md transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none">
+            Run {{ toolInfo.label.toLowerCase() }}
+          </button>
+          <button v-else @click="editor.cancel(editor.tool)"
+            class="mt-4 h-12 w-full rounded-2xl border border-rose-400/40 bg-rose-500/10 text-sm font-semibold text-rose-300 transition hover:bg-rose-500/20">
+            Cancel
+          </button>
+
+          <div v-if="editor.currentState.error"
+            class="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+            {{ editor.currentState.error }}
+          </div>
+
+          <div v-if="hasOutput && !editor.currentState.busy" class="mt-4 rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4">
+            <p class="text-sm font-semibold text-emerald-200">Result ready</p>
+            <div class="mt-3 flex gap-2">
+              <button v-if="fullScreenUrl" @click="downloadResult"
+                class="flex-1 rounded-xl bg-white/10 py-2 text-sm font-medium text-white hover:bg-white/20">Download</button>
+              <button v-if="fullScreenUrl" @click="view = 'result'; isFullScreen = true"
+                class="flex-1 rounded-xl border border-white/15 py-2 text-sm text-slate-200 hover:bg-white/10">View</button>
             </div>
-          </template>
-        </div>
-
-        <button v-if="!editor.currentState.busy" @click="run" :disabled="!hasImage && editor.tool !== 'generate'"
-          class="h-12 rounded-2xl bg-cta text-sm font-semibold text-white shadow-glow-md transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none">
-          Run {{ toolInfo.label.toLowerCase() }}
-        </button>
-        <button v-else @click="editor.cancel(editor.tool)"
-          class="h-12 rounded-2xl border border-rose-400/40 bg-rose-500/10 text-sm font-semibold text-rose-300 transition hover:bg-rose-500/20">
-          Cancel
-        </button>
-
-        <div v-if="editor.currentState.error"
-          class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
-          {{ editor.currentState.error }}
-        </div>
-
-        <div v-if="hasOutput && !editor.currentState.busy" class="rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4">
-          <p class="text-sm font-semibold text-emerald-200">Result ready</p>
-          <div class="mt-3 flex gap-2">
-            <button v-if="fullScreenUrl" @click="downloadResult"
-              class="flex-1 rounded-xl bg-white/10 py-2 text-sm font-medium text-white hover:bg-white/20">Download</button>
-            <button v-if="fullScreenUrl" @click="view = 'result'; isFullScreen = true"
-              class="flex-1 rounded-xl border border-white/15 py-2 text-sm text-slate-200 hover:bg-white/10">View</button>
           </div>
         </div>
       </aside>
     </div>
   </div>
 
+  <!-- Full Screen Modal (unchanged) -->
   <div v-if="isFullScreen && activeUrl" class="fixed inset-0 z-50 flex flex-col bg-surface-950/95 backdrop-blur-md">
-    <!-- Top Bar -->
     <div class="flex items-center justify-between px-6 py-4">
-      <!-- Left: Title -->
       <div class="flex items-center gap-2 text-slate-300">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -432,13 +439,9 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
         </svg>
         <span class="font-medium text-sm tracking-wide">Image Viewer</span>
       </div>
-
-      <!-- Right: Unified Toolbar -->
       <div class="flex items-center bg-slate-900 border border-slate-800 rounded-lg shadow-lg h-10">
-        <!-- Zoom Controls -->
         <div class="flex items-center gap-3 px-4 h-full border-r border-slate-800">
-          <button @click="zoomLevel = Math.max(0.5, zoomLevel - 0.25)"
-            class="text-slate-400 hover:text-white transition">
+          <button @click="zoomLevel = Math.max(0.5, zoomLevel - 0.25)" class="text-slate-400 hover:text-white transition">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -455,7 +458,6 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
           </button>
           <span class="text-xs font-mono text-slate-400 w-10 text-right">{{ Math.round(zoomLevel * 100) }}%</span>
         </div>
-        <!-- Action Buttons -->
         <div class="flex items-center px-2 h-full gap-1">
           <button @click="downloadActive"
             class="flex items-center justify-center w-8 h-8 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white transition"
@@ -479,9 +481,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
         </div>
       </div>
     </div>
-    <!-- Image Container -->
-    <div
-      class="flex-1 overflow-hidden relative flex items-center justify-center cursor-grab active:cursor-grabbing p-8 pb-16"
+    <div class="flex-1 overflow-hidden relative flex items-center justify-center cursor-grab active:cursor-grabbing p-8 pb-16"
       @click="isFullScreen = false">
       <img :src="activeUrl!"
         class="max-h-full max-w-full object-contain transition-transform duration-75 ease-out rounded-sm"

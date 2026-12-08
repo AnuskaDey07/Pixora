@@ -9,6 +9,7 @@ from app.models.user import User
 from app.models.payment import Payment
 from app.models.conversation import Conversation, Message, Step
 from app.models.otp import OTPVerification
+from app.models.chat import ChatSession, ChatMessage
 
 __all__ = [
     "UUIDMixin",
