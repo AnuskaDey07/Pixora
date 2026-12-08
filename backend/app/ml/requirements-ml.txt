@@ -29,3 +29,4 @@ diffusers
 accelerate
 safetensors
 controlnet-aux
+bitsandbytes
