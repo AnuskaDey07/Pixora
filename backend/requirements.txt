@@ -45,3 +45,4 @@ ruff==0.6.9
 opencv-python-headless==4.10.0.84
 stripe>=9.0.0
 
+groq

@@ -14,6 +14,10 @@ const router = createRouter({
     { path: '/upload', name: 'upload', component: () => import('@/views/Upload.vue'), meta: { requiresUser: true } },
     { path: '/editor', name: 'editor', component: () => import('@/views/Editor.vue'), meta: { requiresUser: true } },
     { path: '/search', name: 'search', component: () => import('@/views/Search.vue'), meta: { requiresUser: true } },
+    
+    // ✅ THE CHAT ROUTE IS NOW INSIDE THE ARRAY
+    { path: '/chat', name: 'chat', component: () => import('@/views/Chat.vue'), meta: { requiresUser: true } },
+    
     { path: '/profile', name: 'profile', component: () => import('@/views/Profile.vue') },
     {
       path: '/admin',
