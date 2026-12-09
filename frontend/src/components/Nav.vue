@@ -39,11 +39,12 @@ onMounted(loadPending)
 watch(() => route.path, loadPending)
 const name = computed(() => auth.user?.email?.split('@')[0] ?? 'profile')
 
+// UPDATED: Added icons for user links
 const links = [
-  { to: '/dashboard', label: 'Dashboard' },
-  { to: '/gallery', label: 'Library' },
-  { to: '/editor', label: 'Studio' },
-  { to: '/search', label: 'Search' },
+  { to: '/dashboard', label: 'Dashboard', icon: 'M3 12l9-9 9 9M5 10v10h14V10' },
+  { to: '/gallery', label: 'Library', icon: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z' },
+  { to: '/editor', label: 'Studio', icon: 'M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z' },
+  { to: '/search', label: 'Search', icon: 'M21 21l-6-6m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0z' },
 ]
 
 function handleLogout() {
@@ -146,14 +147,16 @@ function handleLogout() {
 
       <div class="flex flex-col gap-1">
         <RouterLink v-for="l in links" :key="l.to" :to="l.to"
-          class="rounded-lg py-3 text-sm font-medium text-slate-300 hover:bg-white/5 transition-all flex items-center"
-          :class="[isCollapsed ? 'justify-center px-0' : 'px-3', isActive(l.to, true) ? 'bg-violet-800/60 text-white' : '']"
+          class="flex items-center justify-between rounded-lg py-3 text-sm font-medium text-slate-300 hover:bg-white/5 transition-all"
+          :class="[isActive(l.to, true) ? '!bg-violet-800/60 !text-white' : '', isCollapsed ? 'justify-center px-0' : 'px-3']"
           :title="isCollapsed ? l.label : ''">
           
-          <svg v-if="isCollapsed" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-             <circle cx="12" cy="12" r="10"></circle>
+          <!-- UPDATED: Use the icon from the links array -->
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="isCollapsed ? '' : 'mr-3'">
+            <path :d="l.icon" />
           </svg>
-          <span v-else>{{ l.label }}</span>
+          
+          <span v-if="!isCollapsed" class="flex-1">{{ l.label }}</span>
         </RouterLink>
       </div>
 
