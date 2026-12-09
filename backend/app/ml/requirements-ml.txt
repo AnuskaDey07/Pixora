@@ -30,3 +30,5 @@ accelerate
 safetensors
 controlnet-aux
 bitsandbytes
+simple-lama-inpainting
+opencv-python-headless
