@@ -1,49 +1,75 @@
-from PIL import Image
+"""AI-generated image detection using Smogy/SMOGY-Ai-images-detector."""
+from __future__ import annotations
+
 import time
+from typing import Any
+
+import torch
+from PIL import Image
+from transformers import AutoModelForImageClassification, ViTImageProcessor
+
 from app.ml.base import MLResult
 
-_MODEL_ID = "Ateeqq/ai-vs-human-image-detector"
+# Cache the model globally so it loads once per worker
+_processor = None
 _model = None
+_MODEL_ID = "Smogy/SMOGY-Ai-images-detector"
 
 def _load():
-    global _model
-    if _model is None:
-        import torch
-        from transformers import pipeline
+    global _processor, _model
+    if _processor is not None and _model is not None:
+        return _processor, _model
 
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        _model = pipeline("image-classification", model=_MODEL_ID, device=device)
-    return _model
+    _processor = ViTImageProcessor.from_pretrained(_MODEL_ID)
+    _model = AutoModelForImageClassification.from_pretrained(_MODEL_ID)
+    return _processor, _model
 
-def detect_ai(image: Image.Image, params: dict) -> MLResult:
-    t0 = time.perf_counter()
+def detect_ai(image: Image.Image, params: dict[str, Any]) -> MLResult:
+    """Detect if an image is AI-generated using the Smogy model.
+    
+    params: {} (no parameters required)
+    
+    meta:
+        model: str
+        elapsed_ms: int
+        ai_probability: float
+        result_text: str (The output Ayush requested)
+    """
+    start = time.time()
     try:
-        model = _load()
-
-        if image.mode != "RGB":
-            image = image.convert("RGB")
-
-        results = model(image, top_k=None)
-
-        ai_prob = 0.0
-        for r in results:
-            label = r["label"].lower()
-            # The new model returns labels like "ai" and "human"
-            # We also check for "artificial" and "fake" just to be safe
-            if "artificial" in label or "ai" in label or "fake" in label:
-                ai_prob = r["score"]
-                break
-
-        threshold = float(params.get("threshold", 0.5))
-        is_ai = ai_prob >= threshold
-
+        processor, model = _load()
+        
+        # 1. Prepare image
+        src = image.convert("RGB")
+        
+        # 2. Run inference
+        inputs = processor(images=src, return_tensors="pt")
+        with torch.no_grad():
+            outputs = model(**inputs)
+            
+        # 3. Get probabilities
+        logits = outputs.logits
+        probs = torch.nn.functional.softmax(logits, dim=-1)
+        
+        # Smogy model labels: 0 = artificial (AI), 1 = human (real)
+        # We want the probability of it being AI (index 0)
+        ai_prob = float(probs[0][0].item())
+        
+        # 4. Generate the exact text Ayush requested
+        if ai_prob >= 0.5:
+            result_text = "The image is likely AI generated"
+        else:
+            result_text = "The image is likely a real photo"
+            
         return MLResult(
             ok=True,
-            output={"ai_probability": round(ai_prob, 4), "is_ai_generated": is_ai},
+            output={"result_text": result_text, "ai_probability": ai_prob},
             meta={
                 "model": _MODEL_ID,
-                "elapsed_ms": int((time.perf_counter() - t0) * 1000),
-            },
+                "elapsed_ms": int((time.time() - start) * 1000),
+                "ai_probability": ai_prob,
+                "result_text": result_text
+            }
         )
     except Exception as exc:
         return MLResult(ok=False, error=str(exc))
