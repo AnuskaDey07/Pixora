@@ -58,12 +58,16 @@ def _run_generate(fn, job_id: str, needs_image: bool) -> str:
 
 @shared_task(name="app.tasks.generate.generate_task", bind=True, max_retries=1)
 def generate_task(self, job_id: str) -> str:
-    return _run_generate(ml.generate, job_id, needs_image=False)
+    from app.ml.generate import generate  # lazy: torch exists only in ML images
+
+    return _run_generate(generate, job_id, needs_image=False)
 
 
 @shared_task(name="app.tasks.generate.img2img_task", bind=True, max_retries=1)
 def img2img_task(self, job_id: str) -> str:
-    return _run_generate(ml.img2img, job_id, needs_image=True)
+    from app.ml.img2img import img2img  # lazy: torch exists only in ML images
+
+    return _run_generate(img2img, job_id, needs_image=True)
 
 
 @shared_task(name="app.tasks.generate.inpaint_task", bind=True, max_retries=1)
