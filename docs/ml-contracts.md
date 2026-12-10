@@ -45,14 +45,15 @@ Weights are not in git: place `<dataset>-MB-TaylorFormer-<size>.pth` in `backend
 
 ---
 
-### inpaint(image, mask, params)
-
-Params:
-- prompt (str)
-- steps (int, default 30)
-- guidance (float, default 7.5)
-
-Returns: MLResult.output = RGB PIL.Image, same size as input.
+## `inpaint(image: PIL.Image, params: dict) -> MLResult`
+*   **Params:**
+    *   `mask` (base64 PNG string or PIL.Image): The mask to repaint (required).
+    *   `prompt` (str): Text prompt for the fill.
+    *   `guidance` (float, default 7.5): Guidance scale.
+    *   `steps` (int, default 30): Inference steps.
+    *   `seed` (int, default 42): Random seed.
+    *   `protect` (optional, base64 PNG string or PIL.Image): Areas to never touch.
+*   **Returns:** `MLResult` with `output` as a PIL.Image.
 
 ---
 
