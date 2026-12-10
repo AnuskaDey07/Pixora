@@ -1,0 +1,116 @@
+"""
+Image-to-Image generation using FLUX.2-klein-4B (4-bit).
+Params:
+  prompt (str): The text prompt.
+  guidance (float, default 1.0): Guidance scale.
+  steps (int, default 4): Inference steps.
+  seed (int, default -1): Random seed (-1 for random).
+"""
+import time
+import gc
+import logging
+import secrets
+import torch
+from PIL import Image, ImageOps
+from app.ml.base import MLResult
+
+log = logging.getLogger(__name__)
+_pipe = None
+_quantized = None
+
+def _load():
+    global _pipe, _quantized
+    if _pipe is None:
+        from diffusers import Flux2KleinPipeline
+        
+        if not torch.cuda.is_available():
+            raise RuntimeError("FLUX.2-klein requires a GPU (CUDA). No GPU found.")
+            
+        dtype = torch.bfloat16 if torch.cuda.get_device_capability(0)[0] >= 8 else torch.float16
+        vram = torch.cuda.get_device_properties(0).total_memory / 1e9
+        _quantized = vram < 22
+        
+        kwargs = dict(torch_dtype=dtype)
+        if _quantized:
+            from diffusers.quantizers import PipelineQuantizationConfig
+            kwargs["quantization_config"] = PipelineQuantizationConfig(
+                quant_backend="bitsandbytes_4bit",
+                quant_kwargs={"load_in_4bit": True, "bnb_4bit_quant_type": "nf4", "bnb_4bit_compute_dtype": dtype},
+                components_to_quantize=["transformer", "text_encoder"]
+            )
+            
+        REPO = "black-forest-labs/FLUX.2-klein-4B"
+        log.info(f"Loading FLUX.2-klein (Quantized: {_quantized})...")
+        
+        try:
+            _pipe = Flux2KleinPipeline.from_pretrained(REPO, device_map="cuda", **kwargs)
+        except Exception:
+            gc.collect()
+            torch.cuda.empty_cache()
+            _pipe = Flux2KleinPipeline.from_pretrained(REPO, **kwargs)
+            _pipe.enable_model_cpu_offload()
+            
+        try:
+            _pipe.vae.enable_tiling()
+        except Exception:
+            pass
+            
+        log.info("FLUX.2-klein loaded successfully.")
+            
+    return _pipe
+
+def img2img(image: Image.Image, params: dict) -> MLResult:
+    start = time.time()
+    try:
+        # 1. Validate prompt
+        prompt = str(params.get("prompt", "")).strip()
+        if not prompt:
+            return MLResult(ok=False, error="prompt cannot be empty")
+
+        pipe = _load()
+        
+        # 2. Type conversions
+        try:
+            guidance = float(params.get("guidance", 1.0))
+            steps = int(params.get("steps", 4))
+            seed = int(params.get("seed", -1))
+        except (ValueError, TypeError) as e:
+            return MLResult(ok=False, error=f"Invalid parameter type: {e}")
+        
+        # 3. Prepare image
+        image = ImageOps.exif_transpose(image).convert("RGB")
+        w, h = image.size
+        max_side = 1024 if not _quantized else 512
+        s = min(1.0, max_side / max(w, h))
+        image = image.resize((max(256, round(w * s / 16) * 16), max(256, round(h * s / 16) * 16)), Image.LANCZOS)
+        
+        prompt = prompt + " Keep everything else exactly the same, including faces, identity, pose and lighting."
+        
+        if seed < 0:
+            seed = secrets.randbelow(2**31 - 1)
+            
+        # 4. Run inference
+        with torch.inference_mode():
+            out = pipe(
+                image=image,
+                prompt=prompt,
+                num_inference_steps=steps,
+                guidance_scale=guidance,
+                generator=torch.Generator(device="cpu").manual_seed(seed)
+            ).images[0]
+            
+        elapsed = int((time.time() - start) * 1000)
+        
+        return MLResult(
+            ok=True,
+            output=out,
+            meta={
+                "model": "FLUX.2-klein-4B",
+                "version": "1.0",
+                "seed": seed,
+                "elapsed_ms": elapsed
+            }
+        )
+    except Exception as exc:
+        log.exception("img2img failed")
+        return MLResult(ok=False, error=str(exc))
