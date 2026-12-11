@@ -14,7 +14,7 @@ const toolNames: Record<string, string> = {
 
 export type EditorTool =
   | 'resize' | 'convert' | 'remove_bg' | 'dehaze' |'detect_nsfw' | 'detect_ai'
-  | 'detect_objects' | 'generate' | 'img2img' | 'inpaint' | 'controlnet' | 'embed'
+  | 'detect_objects' | 'generate' | 'img2img' | 'inpaint' | 'controlnet' | 'embed' | 'prompt_blur'
 
 export const useEditorStore = defineStore('editor', () => {
   const imageId = ref<string | null>(null)

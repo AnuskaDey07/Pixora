@@ -54,6 +54,7 @@ const groups: ToolGroup[] = [
   {
     name: 'Edit', dot: 'bg-violet-400',
     tools: [
+      { id: 'prompt_blur', label: 'Prompt blur', hint: 'Blur specific regions based on a text prompt.' },
       { id: 'inpaint', label: 'Erase or replace', hint: 'Remove or replace part of the image with a prompt.' },
       { id: 'remove_bg', label: 'Remove background', hint: 'Cut out the subject in one click.' },
       { id: 'dehaze', label: 'Dehaze', hint: 'Clear fog and haze from a photo.' },
@@ -107,7 +108,15 @@ const aiProbabilityPct = computed(() => {
 })
 
 watch(() => editor.currentState.resultUrl, (u) => { if (u) view.value = 'result' })
-watch(() => editor.tool, () => { view.value = 'result' })
+watch(() => editor.tool, (newTool) => {
+  view.value = 'result'
+  if (newTool === 'prompt_blur') {
+    // Set a constant default strength of 30 if not already set
+    if (!editor.params.blur_strength) {
+      editor.params.blur_strength = 30
+    }
+  }
+})
 watch(() => editor.imageId, async (id) => {
   if (!id) return
   await nextTick()
@@ -346,6 +355,13 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
           </div>
 
           <div class="mt-4 grid grid-cols-2 gap-3">
+            <template v-if="editor.tool === 'prompt_blur'">
+              <label class="col-span-2 text-sm">
+                <span class="mb-1 block text-slate-400">Prompt (what to blur)</span>
+                <input type="text" v-model="editor.params.prompt as string" placeholder="e.g., person, background" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
+              </label>
+              
+            </template>
             <template v-if="editor.tool === 'resize'">
               <label class="text-sm"><span class="mb-1 block text-slate-400">Width</span>
                 <input type="number" v-model.number="editor.params.width as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
