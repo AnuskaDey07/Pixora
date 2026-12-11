@@ -83,18 +83,18 @@ function handleLogout() {
 
     <div class="mt-3 hidden flex-col gap-3 lg:mt-0 lg:flex lg:flex-1 lg:gap-5" :class="menuOpen ? '!flex' : ''">
       <div class="flex flex-col gap-1">
-        <RouterLink v-for="l in adminLinks" :key="l.to" :to="l.to"
-          class="flex items-center justify-between rounded-lg py-3 text-sm font-medium text-slate-300 hover:bg-white/5 transition-all"
-          :class="[isActive(l.to, l.exact) ? '!bg-violet-800/60 !text-white' : '', isCollapsed ? 'justify-center px-0' : 'px-3']"
+                <RouterLink v-for="l in adminLinks" :key="l.to" :to="l.to"
+          class="flex items-center rounded-lg py-3 text-sm font-medium text-slate-300 hover:bg-white/5 transition-all"
+          :class="[isActive(l.to, l.exact) ? '!bg-violet-800/60 !text-white' : '', isCollapsed ? 'justify-center px-0' : 'justify-start px-3']"
           :title="isCollapsed ? l.label : ''">
           
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="isCollapsed ? '' : 'mr-3'">
             <path :d="l.icon" />
           </svg>
           
-          <span v-if="!isCollapsed" class="flex-1">{{ l.label }}</span>
+          <span v-if="!isCollapsed" class="">{{ l.label }}</span>
           
-          <span v-if="!isCollapsed && l.badge && pending > 0" class="rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-bold text-white">{{ pending }}</span>
+          <span v-if="!isCollapsed && l.badge && pending > 0" class="ml-auto rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-bold text-white">{{ pending }}</span>
         </RouterLink>
       </div>
 
@@ -146,17 +146,16 @@ function handleLogout() {
       </RouterLink>
 
       <div class="flex flex-col gap-1">
-        <RouterLink v-for="l in links" :key="l.to" :to="l.to"
-          class="flex items-center justify-between rounded-lg py-3 text-sm font-medium text-slate-300 hover:bg-white/5 transition-all"
-          :class="[isActive(l.to, true) ? '!bg-violet-800/60 !text-white' : '', isCollapsed ? 'justify-center px-0' : 'px-3']"
+                <RouterLink v-for="l in links" :key="l.to" :to="l.to"
+          class="flex items-center rounded-lg py-3 text-sm font-medium text-slate-300 hover:bg-white/5 transition-all"
+          :class="[isActive(l.to, true) ? '!bg-violet-800/60 !text-white' : '', isCollapsed ? 'justify-center px-0' : 'justify-start px-3']"
           :title="isCollapsed ? l.label : ''">
           
-          <!-- UPDATED: Use the icon from the links array -->
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="isCollapsed ? '' : 'mr-3'">
             <path :d="l.icon" />
           </svg>
           
-          <span v-if="!isCollapsed" class="flex-1">{{ l.label }}</span>
+          <span v-if="!isCollapsed" class="">{{ l.label }}</span>
         </RouterLink>
       </div>
 
