@@ -36,8 +36,8 @@ def create_app() -> Flask:
     app.config["MAIL_USERNAME"] = settings.mail_username
     app.config["MAIL_PASSWORD"] = settings.mail_password
     app.config["MAIL_DEFAULT_SENDER"] = settings.mail_default_sender
-    app.config["MAIL_USE_TLS"] = False
-    app.config["MAIL_USE_SSL"] = False
+    app.config["MAIL_USE_TLS"] = settings.mail_use_tls
+    app.config["MAIL_USE_SSL"] = settings.mail_use_ssl
 
     # Initialize extensions
     db.init_app(app)

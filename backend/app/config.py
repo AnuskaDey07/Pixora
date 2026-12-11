@@ -66,17 +66,12 @@ class Settings(BaseSettings):
     mail_username: str = Field(default="", alias="MAIL_USERNAME")
     mail_password: str = Field(default="", alias="MAIL_PASSWORD")
     mail_default_sender: str = Field(default="noreply@pixora.local", alias="MAIL_DEFAULT_SENDER")
+    mail_use_tls: bool = Field(default=False, alias="MAIL_USE_TLS")
+    mail_use_ssl: bool = Field(default=False, alias="MAIL_USE_SSL")
 
     @property
     def allowed_mimes_set(self) -> set[str]:
         return {m.strip() for m in self.allowed_image_mimes.split(",") if m.strip()}
-
-    # --- Mail ---
-    mail_server: str = Field(default="mailpit", alias="MAIL_SERVER")
-    mail_port: int = Field(default=1025, alias="MAIL_PORT")
-    mail_username: str = Field(default="", alias="MAIL_USERNAME")
-    mail_password: str = Field(default="", alias="MAIL_PASSWORD")
-    mail_default_sender: str = Field(default="noreply@pixora.local", alias="MAIL_DEFAULT_SENDER")
 
 
 @lru_cache
