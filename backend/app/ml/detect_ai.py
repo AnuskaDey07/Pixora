@@ -1,4 +1,4 @@
-"""AI-generated image detection using Smogy/SMOGY-Ai-images-detector."""
+"""AI-generated image detection using the minachist model."""
 from __future__ import annotations
 
 import time
@@ -13,7 +13,8 @@ from app.ml.base import MLResult
 # Cache the model globally so it loads once per worker
 _processor = None
 _model = None
-_MODEL_ID = "Smogy/SMOGY-Ai-images-detector"
+_MODEL_ID = "Minachist/ai-illust-detector-siglip2-so400m-patch16-384"
+_THRESHOLD = 0.3
 
 def _load():
     global _processor, _model
@@ -25,16 +26,7 @@ def _load():
     return _processor, _model
 
 def detect_ai(image: Image.Image, params: dict[str, Any]) -> MLResult:
-    """Detect if an image is AI-generated using the Smogy model.
-    
-    params: {} (no parameters required)
-    
-    meta:
-        model: str
-        elapsed_ms: int
-        ai_probability: float
-        result_text: str (The output Ayush requested)
-    """
+    """Detect if an image is AI-generated using the minachist model."""
     start = time.time()
     try:
         processor, model = _load()
@@ -51,12 +43,10 @@ def detect_ai(image: Image.Image, params: dict[str, Any]) -> MLResult:
         logits = outputs.logits
         probs = torch.nn.functional.softmax(logits, dim=-1)
         
-        # Smogy model labels: 0 = artificial (AI), 1 = human (real)
-        # We want the probability of it being AI (index 0)
-        ai_prob = float(probs[0][0].item())
+        # 4. Apply the 0.3 threshold logic (Index 1 is 'AI')
+        ai_prob = float(probs[0][1].item())
         
-        # 4. Generate the exact text Ayush requested
-        if ai_prob >= 0.5:
+        if ai_prob >= _THRESHOLD:
             result_text = "The image is likely AI generated"
         else:
             result_text = "The image is likely a real photo"
