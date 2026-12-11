@@ -51,16 +51,19 @@ def detect_ai(image: Image.Image, params: dict[str, Any]) -> MLResult:
         else:
             result_text = "The image is likely a real photo"
             
+            
         return MLResult(
             ok=True,
-            output={"result_text": result_text, "ai_probability": ai_prob},
-            meta={
-                "model": _MODEL_ID,
-                "elapsed_ms": int((time.time() - start) * 1000),
-                "ai_probability": ai_prob,
+            output={
                 "result_text": result_text,
-                "threshold": _THRESHOLD
-            }
+                "ai_probability": ai_prob, # Fixed: using the correct variable name
+            },
+            meta={
+                "model": "Smogy/SMOGY-Ai-images-detector",
+                "elapsed_ms": int((time.time() - start) * 1000), # Fixed: using 'start' instead of 't0'
+                "ai_probability": ai_prob, # Fixed: using the correct variable name
+                "result_text": result_text,
+            },
         )
     except Exception as exc:
         return MLResult(ok=False, error=str(exc))

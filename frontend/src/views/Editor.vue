@@ -99,6 +99,13 @@ const hasOutput = computed(
   () => !!editor.currentState.resultUrl || !!detectionMeta.value || !!editor.currentState.resultMeta,
 )
 
+// Helper to get AI percentage safely
+const aiProbabilityPct = computed(() => {
+  const prob = (editor.currentState.resultMeta as any)?.ai_probability
+  if (prob === undefined) return 0
+  return (prob * 100).toFixed(2)
+})
+
 watch(() => editor.currentState.resultUrl, (u) => { if (u) view.value = 'result' })
 watch(() => editor.tool, () => { view.value = 'result' })
 watch(() => editor.imageId, async (id) => {
@@ -238,10 +245,10 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
         <div class="relative flex min-h-[420px] items-center justify-center overflow-hidden rounded-3xl border border-white/10 bg-surface-950 p-4 lg:min-h-[560px]"
           style="background-image: radial-gradient(rgba(255,255,255,0.07) 1px, transparent 1px); background-size: 22px 22px">
           <img v-if="showingResult" :src="editor.currentState.resultUrl!"
-            class="max-h-[520px] max-w-full cursor-pointer rounded-xl object-contain" @click="isFullScreen = true" />
+            class="max-h-[700px] max-w-full cursor-pointer rounded-xl object-contain" @click="isFullScreen = true" />
 
-          <div v-else-if="detectionMeta && currentImage && view === 'result'" class="relative inline-block max-h-[520px]">
-            <img :src="originalUrl" class="block max-h-[520px] w-auto max-w-full cursor-pointer rounded-xl object-contain"
+          <div v-else-if="detectionMeta && currentImage && view === 'result'" class="relative inline-block max-h-[700px]">
+            <img :src="originalUrl" class="block max-h-[700px] w-auto max-w-full cursor-pointer rounded-xl object-contain"
               @click="isFullScreen = true" />
             <svg class="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100"
               preserveAspectRatio="none">
@@ -254,11 +261,13 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
             </svg>
           </div>
 
-          <pre v-else-if="editor.currentState.resultMeta && view === 'result'"
-            class="max-h-[520px] w-full overflow-auto rounded-xl bg-black/30 p-4 font-mono text-xs text-cyan-200">{{
-              JSON.stringify(editor.currentState.resultMeta, null, 2) }}</pre>
+          <!-- AI Detection Result Display (Image Only) -->
+          <div v-else-if="(editor.currentState.resultMeta as any)?.result_text && view === 'result'" 
+               class="flex flex-col items-center justify-center w-full h-full">
+            <img v-if="originalUrl" :src="originalUrl" class="max-h-[700px] w-auto max-w-full rounded-xl object-contain shadow-2xl" />
+          </div>
 
-          <img v-else-if="originalUrl" :src="originalUrl" class="max-h-[520px] max-w-full rounded-xl object-contain"
+          <img v-else-if="originalUrl" :src="originalUrl" class="max-h-[700px] max-w-full rounded-xl object-contain"
             :class="editor.currentState.busy ? 'opacity-40' : ''" />
 
           <p v-else class="text-sm text-slate-500">
@@ -327,7 +336,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
         </div>
       </section>
 
-      <!-- Right Sidebar (Settings Only) -->
+      <!-- Right Sidebar (Settings + Gauge Result) -->
       <aside class="flex h-fit flex-col gap-4">
         
         <div class="rounded-3xl border border-white/10 bg-surface-900/70 p-5 backdrop-blur">
@@ -343,20 +352,17 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
               <label class="text-sm"><span class="mb-1 block text-slate-400">Height</span>
                 <input type="number" v-model.number="editor.params.height as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
             </template>
-
             <template v-else-if="editor.tool === 'convert'">
               <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Format</span>
                 <select v-model="editor.params.format as string" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition">
                   <option>PNG</option><option>JPEG</option><option>WEBP</option>
                 </select></label>
             </template>
-
             <template v-else-if="editor.tool === 'detect_objects'">
               <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Minimum confidence (0.01 to 1)</span>
                 <input type="number" step="0.05" min="0.01" max="1"
                   v-model.number="editor.params.confidence_threshold as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
             </template>
-
             <template v-else-if="['generate', 'img2img', 'inpaint', 'controlnet'].includes(editor.tool)">
               <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Describe it</span>
                 <textarea v-model="editor.params.prompt as string" rows="5" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition"></textarea></label>
@@ -375,7 +381,6 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
                 <input type="number" step="0.1" v-model.number="editor.params.control_strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
               </label>
             </template>
-
             <template v-else-if="editor.tool === 'dehaze'">
               <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Scene</span>
                 <select v-model="editor.params.dataset as string" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition">
@@ -391,7 +396,6 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
                 </select></label>
               <p class="col-span-2 text-xs text-slate-500">Indoor (ITS) needs size L. The others work with B.</p>
             </template>
-
             <template v-else>
               <div class="col-span-2 rounded-xl border border-dashed border-white/10 p-4 text-center text-sm text-slate-500">
                 No settings needed. Just press run.
@@ -413,15 +417,83 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
             {{ editor.currentState.error }}
           </div>
 
-          <div v-if="hasOutput && !editor.currentState.busy" class="mt-4 rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4">
-            <p class="text-sm font-semibold text-emerald-200">Result ready</p>
-            <div class="mt-3 flex gap-2">
+          <!-- NEW: Semi-Circle Gauge Result Card -->
+          <div v-if="(editor.currentState.resultMeta as any)?.result_text" 
+               class="mt-6 rounded-3xl border border-white/10 bg-surface-900/80 p-5 shadow-2xl backdrop-blur-md">
+            
+                        <!-- Gauge Chart -->
+            <div class="relative flex flex-col items-center justify-center h-48 mt-2">
+              <svg viewBox="0 0 100 50" class="w-full h-full drop-shadow-2xl overflow-visible">
+                <defs>
+                  <linearGradient id="gaugeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#10b981" /> <!-- Green -->
+                    <stop offset="100%" stop-color="#ef4444" /> <!-- Red -->
+                  </linearGradient>
+                  <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="2" result="blur" />
+                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                  </filter>
+                </defs>
+
+                <!-- Background Arc (Grey) -->
+                <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="#1e293b" stroke-width="7" stroke-linecap="butt" />
+                
+                <!-- Animated Value Arc -->
+                <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" 
+                      stroke="url(#gaugeGradient)" 
+                      stroke-width="7" stroke-linecap="butt"
+                      stroke-dasharray="125.6" 
+                      :stroke-dashoffset="125.6 - (125.6 * (Number(aiProbabilityPct) / 100))"
+                      class="transition-all duration-1000 ease-out"
+                      filter="url(#glow)" />
+
+                <!-- THE ONLY DOT -->
+                <circle 
+                  :cx="10 + (80 * (Number(aiProbabilityPct) / 100))" 
+                  cy="50" 
+                  r="5" 
+                  :fill="Number(aiProbabilityPct) > 50 ? '#ef4444' : '#10b981'"
+                  class="transition-all duration-1000 ease-out" 
+                  filter="url(#glow)"
+                />
+              </svg>
+              
+              <!-- Center Text (Moved down and made smaller) -->
+              <div class="absolute top-[80px] flex flex-col items-center">
+                <span class="text-2xl font-display font-bold text-white tracking-tight">{{ aiProbabilityPct }}%</span>
+                <span class="text-[10px] font-semibold tracking-widest text-slate-400 uppercase mt-0.5">AI Probability</span>
+              </div>
+            </div>
+
+            <!-- Breakdown List -->
+            <div class="mt-2 space-y-2 text-sm">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                  <span class="text-slate-300">AI-generated</span>
+                </div>
+                <span class="font-medium text-white">{{ aiProbabilityPct }}%</span>
+              </div>
+            </div>
+
+            <!-- Alert Banner -->
+            <div class="mt-5 flex items-center gap-2 rounded-xl px-4 py-3"
+                 :class="Number(aiProbabilityPct) > 50 ? 'bg-rose-500/10 text-rose-300' : 'bg-emerald-500/10 text-emerald-300'">
+              <svg v-if="Number(aiProbabilityPct) > 50" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+              <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span class="text-sm font-semibold">
+                {{ Number(aiProbabilityPct) > 50 ? 'Appears AI-generated' : 'Appears Real' }}
+              </span>
+            </div>
+
+            <div class="mt-4 flex gap-2">
               <button v-if="fullScreenUrl" @click="downloadResult"
-                class="flex-1 rounded-xl bg-white/10 py-2 text-sm font-medium text-white hover:bg-white/20">Download</button>
+                class="flex-1 rounded-xl bg-white/10 py-2 text-sm font-medium text-white hover:bg-white/20 transition">Download</button>
               <button v-if="fullScreenUrl" @click="view = 'result'; isFullScreen = true"
-                class="flex-1 rounded-xl border border-white/15 py-2 text-sm text-slate-200 hover:bg-white/10">View</button>
+                class="flex-1 rounded-xl border border-white/15 py-2 text-sm text-slate-200 hover:bg-white/10 transition">View</button>
             </div>
           </div>
+
         </div>
       </aside>
     </div>
