@@ -3,6 +3,7 @@ import hero from '@/assets/hero.jpg'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { notify } from '@/composables/useToast'
 import OtpInput from '@/components/OtpInput.vue'
 
 const email = ref('')
@@ -27,6 +28,7 @@ async function handleInitialSubmit() {
     const data = await res.json()
     if (!res.ok) { localError.value = data.error || 'Failed to send OTP'; return }
     showOtpModal.value = true
+    notify(`We sent a 6-digit code to ${email.value}`, { kind: 'success' })
   } catch (err) {
     localError.value = 'Network error. Try again.'
   } finally { isSendingOtp.value = false }
@@ -59,12 +61,21 @@ async function resendOtp() {
   localError.value = null
   try {
     const res = await fetch('/api/auth/resend-otp', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email.value })
     })
-    if (res.ok) { alert("New OTP sent!"); otpCode.value = '' } 
-    else { const d = await res.json(); localError.value = d.error }
-  } catch { localError.value = 'Failed to resend' }
+    
+    if (res.ok) {
+      notify('A new OTP has been sent to your email.', { kind: 'success' })
+      otpCode.value = ''
+    } else {
+      const d = await res.json()
+      localError.value = d.error
+    }
+  } catch {
+    localError.value = 'Failed to resend'
+  }
 }
 
 function cancelOtp() { showOtpModal.value = false; otpCode.value = ''; localError.value = null }

@@ -52,11 +52,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="min-h-screen text-slate-100" :class="{ 'lg:flex': sidebar }">
-    <Nav v-if="!route.meta.public" />
-    <div class="min-w-0 flex-1">
+  <div class="flex min-h-screen bg-surface-950 font-sans text-slate-100">
+    <Nav v-if="sidebar" />
+    <main class="flex-1 overflow-x-hidden" :class="sidebar ? '' : 'w-full'">
       <RouterView />
-    </div>
+    </main>
     <ToastHost />
   </div>
 </template>
