@@ -22,6 +22,7 @@ JOB_TYPE_QUEUE = {
     "inpaint":         "gpu",
     "controlnet":      "gpu",
     "dehaze":          "ml",
+    "prompt_blur":     "ml",
 }
 
 
@@ -39,6 +40,7 @@ JOB_TYPE_TASK = {
     "inpaint":         "app.tasks.generate.inpaint_task",
     "controlnet":      "app.tasks.generate.controlnet_task",
     "dehaze": "app.tasks.detect.dehaze_task",
+    "prompt_blur": "app.tasks.detect.prompt_blur_task",
 }
 
 

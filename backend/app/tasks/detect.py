@@ -17,6 +17,7 @@ from app.ml.detect_nsfw import detect_nsfw as real_detect_nsfw
 from app.ml.remove_bg import remove_background as real_remove_bg
 from app.ml.detect_ai import detect_ai as real_detect_ai
 from app.ml.dehaze import dehaze as real_dehaze
+from app.ml.prompt_blur import prompt_blur as real_prompt_blur
 
 # Stubs (only for models not yet delivered)
 
@@ -163,6 +164,38 @@ def dehaze_task(self, job_id: str) -> str:
         buf = io.BytesIO()
         result.output.save(buf, format="PNG", optimize=True)
         result_key = storage.make_key(f"dehazed/{job.user_id}", "out.png")
+        storage.upload_bytes("results", result_key, buf.getvalue(), "image/png")
+
+        jobs.mark_done(job, result_key=result_key, meta=result.meta or {})
+        return f"ok: {result_key}"
+    except Exception as exc:
+        jobs.mark_failed(job, error=str(exc))
+        raise
+@shared_task(name="app.tasks.detect.prompt_blur_task", bind=True, max_retries=1)
+def prompt_blur_task(self, job_id: str) -> str:
+    job, image = _load(job_id)
+    if job is None:
+        return f"job {job_id} not found"
+    if image is None:
+        jobs.mark_failed(job, error="image not found")
+        return "no image"
+
+    try:
+        jobs.mark_running(job)
+        raw = storage.download_bytes("uploads", image.original_key)
+        img = Image.open(io.BytesIO(raw))
+        img.load()
+
+        result = real_prompt_blur(img, job.params or {})
+        if not result.ok or result.output is None:
+            jobs.mark_failed(job, error=result.error or "ml_error")
+            return "failed"
+
+        buf = io.BytesIO()
+        result.output.save(buf, format="PNG", optimize=True)
+        
+        # Save under a new folder "blurred"
+        result_key = storage.make_key(f"blurred/{job.user_id}", "out.png")
         storage.upload_bytes("results", result_key, buf.getvalue(), "image/png")
 
         jobs.mark_done(job, result_key=result_key, meta=result.meta or {})
