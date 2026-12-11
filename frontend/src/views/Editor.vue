@@ -423,7 +423,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
             
                         <!-- Gauge Chart -->
             <div class="relative flex flex-col items-center justify-center h-48 mt-2">
-              <svg viewBox="0 0 100 50" class="w-full h-full drop-shadow-2xl overflow-visible">
+                            <svg viewBox="0 0 100 50" class="w-full h-full drop-shadow-2xl overflow-visible">
                 <defs>
                   <linearGradient id="gaugeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
                     <stop offset="0%" stop-color="#10b981" /> <!-- Green -->
@@ -447,11 +447,11 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
                       class="transition-all duration-1000 ease-out"
                       filter="url(#glow)" />
 
-                <!-- THE ONLY DOT -->
+                <!-- THE ONLY DOT: Slightly larger (r=8) to stick out from the arc -->
                 <circle 
-                  :cx="10 + (80 * (Number(aiProbabilityPct) / 100))" 
-                  cy="50" 
-                  r="5" 
+                  :cx="10 + 80 * (Number(aiProbabilityPct) / 100)" 
+                  :cy="50 - 40 * Math.sin((Number(aiProbabilityPct) / 100) * Math.PI)" 
+                  r="6" 
                   :fill="Number(aiProbabilityPct) > 50 ? '#ef4444' : '#10b981'"
                   class="transition-all duration-1000 ease-out" 
                   filter="url(#glow)"
