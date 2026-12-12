@@ -6,6 +6,8 @@ import pytest
 
 from app.services import notifications, presence
 
+presence_real_is_job_muted = presence.is_job_muted
+
 
 def _job(**kw):
     base = dict(id=uuid4(), user_id=uuid4(), type="dehaze", status="done", result_key="dehazed/u/out.png")
@@ -17,6 +19,7 @@ def _job(**kw):
 def mailbox(monkeypatch):
     sent = []
     monkeypatch.setattr(notifications, "_queue_email", lambda **kw: sent.append(kw))
+    monkeypatch.setattr(notifications.presence, "is_job_muted", lambda job_id: False)
     monkeypatch.setattr(notifications, "get_settings", lambda: SimpleNamespace(result_link_days=30))
     monkeypatch.setattr(
         notifications.storage,
@@ -140,3 +143,19 @@ def test_template_failed_is_red_with_no_download():
 def test_template_purchase_unchanged():
     html = _render(job_type="Credit Purchase", credits=500, amount="$5.00")
     assert "Payment confirmed" in html and "View your balance" in html
+
+
+# ---- cancel ---------------------------------------------------------------
+
+def test_cancelled_job_sends_no_email(monkeypatch, away):
+    r = fakeredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(presence, "_r", lambda: r)
+    monkeypatch.setattr(notifications.presence, "is_job_muted", presence_real_is_job_muted)
+    job = _job()
+    assert presence.is_job_muted(job.id) is False
+    presence.mute_job(job.id)
+    assert presence.is_job_muted(job.id) is True
+    assert notifications.notify_job_done_if_away(job) is False
+    assert notifications.notify_job_failed_if_away(_job(id=job.id, status="failed")) is False
+    assert away == []
+    assert notifications.notify_job_done_if_away(_job()) is True  # other jobs still email

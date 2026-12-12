@@ -98,6 +98,22 @@ def get_job(user: User, job_id: str):
     return jsonify(_serialize(job))
 
 
+@jobs_bp.post("/<job_id>/cancel")
+@require_auth
+def cancel_job(user: User, job_id: str):
+    """The user gave up waiting. The job may still finish, but it will not email them."""
+    try:
+        jid = uuid.UUID(job_id)
+    except ValueError:
+        return jsonify(error="invalid_id"), 400
+
+    if Job.query.filter_by(id=jid, user_id=user.id).first() is None:
+        return jsonify(error="not_found"), 404
+
+    presence.mute_job(jid)
+    return "", 204
+
+
 @jobs_bp.get("")
 @require_auth
 def list_jobs(user: User):
