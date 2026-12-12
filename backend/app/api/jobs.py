@@ -9,7 +9,7 @@ from app.api._decorators import require_auth
 from app.models.image import Image
 from app.models.job import Job
 from app.models.user import User
-from app.services import jobs as jobs_service, storage
+from app.services import jobs as jobs_service, presence, storage
 
 
 jobs_bp = Blueprint("jobs", __name__, url_prefix="/api/jobs")
@@ -91,7 +91,27 @@ def get_job(user: User, job_id: str):
     if job is None:
         return jsonify(error="not_found"), 404
 
+    # Someone polling a running job is watching it: don't email them the result.
+    if job.status in ("pending", "running"):
+        presence.touch(user.id)
+
     return jsonify(_serialize(job))
+
+
+@jobs_bp.post("/<job_id>/cancel")
+@require_auth
+def cancel_job(user: User, job_id: str):
+    """The user gave up waiting. The job may still finish, but it will not email them."""
+    try:
+        jid = uuid.UUID(job_id)
+    except ValueError:
+        return jsonify(error="invalid_id"), 400
+
+    if Job.query.filter_by(id=jid, user_id=user.id).first() is None:
+        return jsonify(error="not_found"), 404
+
+    presence.mute_job(jid)
+    return "", 204
 
 
 @jobs_bp.get("")

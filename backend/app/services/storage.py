@@ -102,10 +102,21 @@ def delete_object(bucket_alias: str, key: str) -> None:
         pass
 
 
-def presigned_url(bucket_alias: str, key: str, expires_seconds: int = 3600) -> str:
-    """Generate a URL signed against the *public* endpoint so browsers can fetch it."""
+def presigned_url(
+    bucket_alias: str,
+    key: str,
+    expires_seconds: int = 3600,
+    download_name: str | None = None,
+) -> str:
+    """Generate a URL signed against the *public* endpoint so browsers can fetch it.
+
+    With `download_name` the browser saves the file instead of opening it.
+    """
+    params = {"Bucket": _bucket(bucket_alias), "Key": key}
+    if download_name:
+        params["ResponseContentDisposition"] = f'attachment; filename="{download_name}"'
     return _get_public_client().generate_presigned_url(
         "get_object",
-        Params={"Bucket": _bucket(bucket_alias), "Key": key},
+        Params=params,
         ExpiresIn=expires_seconds,
     )

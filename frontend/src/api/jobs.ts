@@ -27,6 +27,11 @@ export async function createJob(payload: CreateJobPayload): Promise<Job> {
   return data
 }
 
+/** Tell the server we stopped waiting, so it won't email us when this job finishes. */
+export function cancelJob(id: string) {
+  api.post(`/jobs/${id}/cancel`).catch(() => {})
+}
+
 export async function getJob(id: string): Promise<Job> {
   const { data } = await api.get(`/jobs/${id}`)
   return data
