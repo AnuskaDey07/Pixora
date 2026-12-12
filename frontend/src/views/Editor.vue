@@ -68,7 +68,6 @@ const groups: ToolGroup[] = [
       { id: 'detect_ai', label: 'AI-made check', hint: 'Find out whether this image was AI generated.' },
       { id: 'detect_nsfw', label: 'Safety check', hint: 'Look for sensitive content.' },
       { id: 'detect_objects', label: 'Find objects', hint: 'Label what is in the picture.' },
-      { id: 'embed', label: 'Index for search', hint: 'Make this image findable by description.' },
     ],
   },
 ]
@@ -159,6 +158,11 @@ const activeUrl = computed<string | null>(() => {
   return fullScreenUrl.value ?? originalUrl.value ?? null
 })
 
+// Analysis tools show the Result tab without producing a new file: that download is the original.
+const downloadKind = computed<'original' | 'result'>(() =>
+  activeTab.value === 'result' && editor.currentState.resultUrl ? 'result' : 'original',
+)
+
 const mimeExt: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 
 async function downloadUrl(url: string | null | undefined, kind: 'original' | 'result') {
@@ -193,7 +197,7 @@ async function downloadUrl(url: string | null | undefined, kind: 'original' | 'r
   }
 }
 
-function downloadActive() { return downloadUrl(activeUrl.value, activeTab.value) }
+function downloadActive() { return downloadUrl(activeUrl.value, downloadKind.value) }
 function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
 </script>
 
@@ -244,7 +248,12 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
             <button v-if="activeUrl" @click="downloadActive"
               class="inline-flex items-center gap-1.5 rounded-full bg-cta px-4 py-1.5 text-sm font-medium text-white shadow-glow-sm transition hover:brightness-110">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-              Download {{ activeTab }}
+              Download {{ downloadKind }}
+            </button>
+            <button v-if="downloadKind === 'result'" @click="editor.saveResult()"
+              :disabled="editor.currentState.saving || editor.currentState.saved"
+              class="rounded-full border border-white/10 px-4 py-1.5 text-sm text-slate-200 hover:bg-white/10 disabled:opacity-60">
+              {{ editor.currentState.saved ? 'Saved to library' : editor.currentState.saving ? 'Saving…' : 'Save to library' }}
             </button>
             <button v-if="activeUrl" @click="isFullScreen = true"
               class="rounded-full border border-white/10 px-4 py-1.5 text-sm text-slate-200 hover:bg-white/10">Full screen</button>
