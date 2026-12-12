@@ -106,7 +106,6 @@ def refresh():
 @auth_bp.get("/me")
 @require_auth
 def me(user: User):
-    print(f"!!! API ME ENDPOINT: User {user.email} has {user.credits} credits in DB !!!")
     return jsonify(
         id=str(user.id),
         email=user.email,
