@@ -4,12 +4,14 @@ from __future__ import annotations
 import uuid
 
 from flask import Blueprint, jsonify, request
+from werkzeug.utils import secure_filename
 
 from app.api._decorators import require_auth
+from app.extensions import limiter
 from app.models.image import Image
 from app.models.job import Job
 from app.models.user import User
-from app.services import jobs as jobs_service, presence, storage
+from app.services import imaging, jobs as jobs_service, library, presence, storage
 
 
 jobs_bp = Blueprint("jobs", __name__, url_prefix="/api/jobs")
@@ -112,6 +114,67 @@ def cancel_job(user: User, job_id: str):
 
     presence.mute_job(jid)
     return "", 204
+
+
+def _saved_payload(image: Image) -> dict:
+    return {
+        "id": str(image.id),
+        "filename": image.filename,
+        "width": image.width,
+        "height": image.height,
+        "mime": image.mime,
+        "size_bytes": image.size_bytes,
+        "thumb_url": storage.presigned_url("thumbs", image.thumb_key, 3600),
+        "original_url": storage.presigned_url("uploads", image.original_key, 3600),
+        "created_at": image.created_at.isoformat() if image.created_at else None,
+    }
+
+
+@jobs_bp.post("/<job_id>/save")
+@require_auth
+@limiter.limit("60 per hour")
+def save_result(user: User, job_id: str):
+    """Copy a finished job's result into the library so it can be searched and edited."""
+    try:
+        jid = uuid.UUID(job_id)
+    except ValueError:
+        return jsonify(error="invalid_id"), 400
+
+    # Row lock: two quick clicks must not create two copies. populate_existing
+    # because the user's jobs are already cached from auth and may be stale.
+    job = (
+        Job.query.filter_by(id=jid, user_id=user.id)
+        .with_for_update()
+        .populate_existing()
+        .first()
+    )
+    if job is None:
+        return jsonify(error="not_found"), 404
+    if job.status != "done" or not job.result_key:
+        return jsonify(error="no_result"), 400
+
+    saved_id = (job.meta or {}).get("saved_image_id")
+    if saved_id:
+        existing = Image.query.filter_by(id=uuid.UUID(saved_id), user_id=user.id).first()
+        if existing is not None:
+            return jsonify(_saved_payload(existing)), 200
+
+    try:
+        data = storage.download_bytes("results", job.result_key)
+    except Exception:
+        return jsonify(error="result_unavailable"), 404
+
+    source = job.image.filename if job.image else None
+    stem = (source or "generated").rsplit(".", 1)[0][:100]
+    ext = job.result_key.rsplit(".", 1)[-1]
+    filename = secure_filename(f"{stem}_{job.type}.{ext}") or f"{job.type}.{ext}"
+
+    try:
+        record = library.add_image(user.id, data, filename, source_job=job)
+    except imaging.InvalidImageError as exc:
+        return jsonify(error="invalid_image", detail=str(exc)), 415
+
+    return jsonify(_saved_payload(record)), 201
 
 
 @jobs_bp.get("")

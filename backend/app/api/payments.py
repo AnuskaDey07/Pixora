@@ -83,10 +83,14 @@ def webhook():
         session = event["data"]["object"]
         log = current_app.logger
 
+        # Stripe objects are not dicts in recent stripe-python versions, so there is
+        # no .get(): use attribute access (getattr with a default) instead.
+        payment_status = getattr(session, "payment_status", None)
+
         # Delayed payment methods fire this event before the money arrives.
-        if session.get("payment_status") != "paid":
+        if payment_status != "paid":
             log.warning("Stripe webhook %s: session %s not paid yet (payment_status=%s); nobody was credited",
-                        event["id"], session["id"], session.get("payment_status"))
+                        event["id"], session["id"], payment_status)
             return jsonify(status="not_paid_yet"), 200
 
         payment = (
@@ -113,7 +117,7 @@ def webhook():
         payment.status = "paid"
         # None, not a placeholder: this column is unique, so a fixed string would
         # break the second payment that has no payment_intent.
-        payment.razorpay_payment_id = session.get("payment_intent")
+        payment.razorpay_payment_id = getattr(session, "payment_intent", None)
         user.credits = (user.credits or 0) + payment.credits_purchased
         db.session.commit()
         log.info("Stripe webhook %s: credited %s credits to user %s (balance now %s)",

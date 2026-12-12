@@ -38,7 +38,6 @@ TOOLS: dict[str, dict[str, Any]] = {
     },
     "detect_nsfw": {"desc": "Check for NSFW content (no new image).", "params": {}, "produces_image": False},
     "detect_ai": {"desc": "Check if the image is AI-generated (no new image).", "params": {}, "produces_image": False},
-    "embed": {"desc": "Compute the search embedding (no new image).", "params": {}, "produces_image": False},
     # GPU tools: params NOT verified against tasks/generate.py yet
     "generate": {
         "desc": "Generate a new image from a text prompt.",
