@@ -63,10 +63,26 @@ async function changePassword() {
   }
 }
 
+const BEFORE_KEY = 'pixora.creditsBeforeCheckout'
+
+// Stripe sends the user back before its webhook has added the credits, so the first
+// balance we load can be stale. Re-check for a few seconds until it goes up.
+async function waitForCredits(before: number) {
+  for (let i = 0; i < 10; i++) {
+    if (currentCredits.value > before) return
+    await new Promise((r) => setTimeout(r, 1500))
+    try {
+      const user = await auth.refresh()
+      currentCredits.value = user.credits ?? currentCredits.value
+    } catch { return }
+  }
+}
+
 async function buy() {
   buyError.value = null
   buying.value = true
   try {
+    try { sessionStorage.setItem(BEFORE_KEY, String(currentCredits.value)) } catch { /* storage unavailable */ }
     const { session_url } = await createCheckoutSession(packs[selected.value].credits)
     window.location.href = session_url
   } catch (err: any) {
@@ -103,6 +119,14 @@ onMounted(async () => {
     showToast.value = true
     window.history.replaceState({}, document.title, window.location.pathname)
     setTimeout(() => { showToast.value = false }, 5000)
+
+    let before = currentCredits.value
+    try {
+      const saved = sessionStorage.getItem(BEFORE_KEY)
+      if (saved !== null) before = Number(saved)
+      sessionStorage.removeItem(BEFORE_KEY)
+    } catch { /* storage unavailable */ }
+    await waitForCredits(before)
   }
 })
 </script>
@@ -115,7 +139,7 @@ onMounted(async () => {
       <div v-if="showToast"
         class="fixed left-1/2 top-4 z-50 w-full max-w-md -translate-x-1/2 rounded-xl border border-emerald-400/30 bg-emerald-900/90 px-4 py-3 shadow-lg backdrop-blur">
         <p class="text-sm font-semibold text-emerald-100">Payment successful</p>
-        <p class="text-xs text-emerald-300">Your credits have been added.</p>
+        <p class="text-xs text-emerald-300">Your credits will show up in a moment.</p>
       </div>
     </Transition>
 
