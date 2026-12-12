@@ -4,11 +4,14 @@ from __future__ import annotations
 import time
 from typing import Any
 
-import torch
 from PIL import Image
-from transformers import AutoModelForImageClassification, ViTImageProcessor
 
 from app.ml.base import MLResult
+
+# NOTE: torch / transformers are imported inside the functions below, NOT here.
+# This module is imported by app.tasks.detect, which the light worker, the beat
+# scheduler and the API also load. Those images have no torch installed, so a
+# top-level import crashes them at startup.
 
 # Cache the model globally so it loads once per worker
 _processor = None
@@ -21,6 +24,8 @@ def _load():
     if _processor is not None and _model is not None:
         return _processor, _model
 
+    from transformers import AutoModelForImageClassification, ViTImageProcessor
+
     _processor = ViTImageProcessor.from_pretrained(_MODEL_ID)
     _model = AutoModelForImageClassification.from_pretrained(_MODEL_ID)
     return _processor, _model
@@ -29,6 +34,8 @@ def detect_ai(image: Image.Image, params: dict[str, Any]) -> MLResult:
     """Detect if an image is AI-generated using the minachist model."""
     start = time.time()
     try:
+        import torch
+
         processor, model = _load()
         
         # 1. Prepare image
