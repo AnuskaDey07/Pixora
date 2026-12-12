@@ -108,7 +108,7 @@ def embed(image: Image.Image, params: dict) -> MLResult:
     h = hashlib.sha256(image.tobytes()[:4096]).digest()
     # Expand the 32-byte hash to 512 floats in [-1, 1]
     vec = [((h[i % len(h)] / 127.5) - 1.0) for i in range(512)]
-    # L2 normalize so cosine distance grep -A 15 "def embed" backend/app/ml/_stub.py | head -25= 1 - dot product
+    # L2 normalize so cosine distance = 1 - dot product
     norm = sum(v * v for v in vec) ** 0.5 or 1.0
     vec = [v / norm for v in vec]
 
