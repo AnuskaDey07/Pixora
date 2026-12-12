@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+{% set sans = "Inter, 'Segoe UI', Helvetica, Arial, sans-serif" %}
+{% set display = "'Space Grotesk', Inter, 'Segoe UI', Helvetica, Arial, sans-serif" %}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="supported-color-schemes" content="dark">
+  <title>{{ 'Account enabled' if enabled else 'Account disabled' }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    @media (max-width:480px) {
+      .outer { padding:28px 12px !important; }
+      .card { padding:32px 22px !important; }
+      .title { font-size:36px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0; padding:0; background-color:#0c0820;">
+<div style="display:none; max-height:0; overflow:hidden; opacity:0;">{{ 'You can sign in to Pixora again.' if enabled else 'An administrator has disabled your Pixora account.' }}</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0c0820" style="background-color:#0c0820; font-family:{{ sans }};">
+<tr><td class="outer" align="center" style="padding:56px 24px; background-image:radial-gradient(circle 190px at calc(50% - 220px) 260px, {{ '#2fbf8a' if enabled else '#ff2896' }} 0%, #a32cc4 70%, #6d3beb 99%, transparent 100%), radial-gradient(circle 150px at calc(50% + 230px) calc(100% - 240px), #00beff 0%, #3a7bf0 65%, #6d3beb 99%, transparent 100%);">
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:528px; border-collapse:separate;">
+  <tr><td class="card" bgcolor="#1f1648" style="padding:44px; border-radius:40px; border:1px solid #4a4175; background-color:#1f1648; background-color:rgba(24,17,58,0.62); -webkit-backdrop-filter:blur(32px); backdrop-filter:blur(32px); box-shadow:0 40px 90px rgba(0,0,0,0.5); color:#ffffff;">
+
+    <div style="font-family:{{ display }}; font-size:22px; font-weight:700;">Pixora</div>
+
+    <div style="margin-top:48px; font-size:15px; color:{{ '#9ff0cf' if enabled else '#ffe0f0' }};">{{ 'Account update' }}</div>
+    <h1 class="title" style="margin:8px 0 0; font-family:{{ display }}; font-size:48px; line-height:1.1; letter-spacing:-2px;">{{ 'Welcome back' if enabled else 'Your account is disabled' }}</h1>
+
+    <p style="margin:18px 0 0; font-size:16px; line-height:1.7; color:#e2e8f0;">
+      {% if enabled %}
+      An administrator has enabled your account. You can sign in and pick up where you left off.
+      {% else %}
+      An administrator has disabled your account, so you have been signed out and can't sign in for now. Your images and credits are kept. We'll email you as soon as it is enabled again.
+      {% endif %}
+    </p>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px; border-collapse:separate; border-spacing:0 10px; font-size:14px;">
+      {% for label, value in [('Account', email), ('Status', 'Enabled' if enabled else 'Disabled'), ('Date', timestamp)] %}
+      <tr>
+        <td bgcolor="#30285a" style="padding:14px 10px 14px 20px; border-radius:24px 0 0 24px; background-color:#30285a; background-color:rgba(255,255,255,0.08); color:#cbd5e1; white-space:nowrap;">{{ label }}</td>
+        <td bgcolor="#30285a" align="right" style="padding:14px 20px 14px 0; border-radius:0 24px 24px 0; background-color:#30285a; background-color:rgba(255,255,255,0.08); color:#ffffff; word-break:break-word;">{{ value }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+
+    {% if enabled %}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:18px; border-collapse:separate;">
+      <tr><td align="center" bgcolor="#ffffff" style="border-radius:999px; background-color:#ffffff;">
+        <a href="{{ action_url }}" style="display:block; padding:19px; font-family:{{ display }}; font-size:16px; font-weight:700; color:#18113a; text-decoration:none;">Sign in</a>
+      </td></tr>
+    </table>
+    {% else %}
+    <p style="margin:18px 0 0; font-size:14px; line-height:1.6; color:#cbd5e1;">Think this is a mistake? Please contact support.</p>
+    {% endif %}
+  </td></tr>
+  </table>
+
+  <p style="margin:24px 0 0; font-size:12px; color:#a79dcc;">You are receiving this because of a change to your Pixora account.</p>
+</td></tr>
+</table>
+</body>
+</html>
