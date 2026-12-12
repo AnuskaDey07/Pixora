@@ -56,3 +56,7 @@ core.*
 !backend/app/ml/models/*.pt
 # ── smart-start build stamps ──
 .pixora/
+
+# ── Stripe CLI local auth (contains tokens — never commit) ──
+.stripe/
+stripe_setup.log
