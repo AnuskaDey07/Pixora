@@ -43,7 +43,7 @@ def _download_name(job: Job) -> str:
 
 def _away_user(job: Job) -> User | None:
     """The job's owner, if they are active in the system and not at the keyboard."""
-    if job.type not in JOB_LABELS or presence.is_present(job.user_id):
+    if job.type not in JOB_LABELS or presence.is_job_muted(job.id) or presence.is_present(job.user_id):
         return None
     user = db.session.get(User, job.user_id)
     if user is None or not user.is_active:

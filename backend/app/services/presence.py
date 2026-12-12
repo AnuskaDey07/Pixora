@@ -48,6 +48,22 @@ def clear(user_id: uuid.UUID | str) -> None:
         log.warning("presence.clear failed", exc_info=True)
 
 
+def mute_job(job_id: uuid.UUID | str) -> None:
+    """The user cancelled this job: never email them about it. Kept for 2h (> max job life)."""
+    try:
+        _r().set(f"job-muted:{job_id}", "1", ex=2 * 3600)
+    except redis.RedisError:
+        log.warning("presence.mute_job failed", exc_info=True)
+
+
+def is_job_muted(job_id: uuid.UUID | str) -> bool:
+    try:
+        return bool(_r().exists(f"job-muted:{job_id}"))
+    except redis.RedisError:
+        log.warning("presence.is_job_muted failed", exc_info=True)
+        return False
+
+
 def is_present(user_id: uuid.UUID | str) -> bool:
     """False when unknown: a duplicate email is better than a lost one."""
     try:

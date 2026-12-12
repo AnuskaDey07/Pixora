@@ -74,6 +74,7 @@ export const useEditorStore = defineStore('editor', () => {
 
   function cancel(t: EditorTool) {
     if (activeJobs.value[t]) {
+      if (activeJobs.value[t].job) jobsApi.cancelJob(activeJobs.value[t].job!.id)
       activeJobs.value[t].busy = false
       activeJobs.value[t].job = null
     }
@@ -125,7 +126,7 @@ export const useEditorStore = defineStore('editor', () => {
       })
 
       // If cancelled while starting
-      if (!state.busy) return
+      if (!state.busy) { jobsApi.cancelJob(j.id); return }
       state.job = j
 
       const TIMEOUT_MS = 600_000
