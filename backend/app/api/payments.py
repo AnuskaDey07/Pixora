@@ -5,6 +5,7 @@ import stripe
 from flask import Blueprint, current_app, jsonify, request
 
 from app.api._decorators import require_auth
+from app.config import get_settings
 from app.extensions import db, limiter
 from app.models.payment import Payment
 from app.models.user import User
@@ -28,6 +29,7 @@ def create_order(user: User):
     if amount_cents < 50:
         return jsonify(error="amount_too_small", min_credits=int(rate * 0.5)), 400
 
+    app_url = get_settings().app_url.rstrip("/")
     try:
         session = stripe.checkout.Session.create(
             line_items=[{
@@ -39,8 +41,8 @@ def create_order(user: User):
                 "quantity": 1,
             }],
             mode="payment",
-            success_url="http://localhost:80/profile?success=true",
-            cancel_url="http://localhost:80/profile?canceled=true",
+            success_url=f"{app_url}/profile?success=true",
+            cancel_url=f"{app_url}/profile?canceled=true",
             client_reference_id=str(user.id),
             metadata={"user_id": str(user.id), "credits": str(credits)}
         )
@@ -79,20 +81,46 @@ def webhook():
 
     if event["type"] == "checkout.session.completed":
         session = event["data"]["object"]
-        
-        payment = Payment.query.filter_by(razorpay_order_id=session.id, status="created").with_for_update().first()
-        if not payment:
+        log = current_app.logger
+
+        # Delayed payment methods fire this event before the money arrives.
+        if session.get("payment_status") != "paid":
+            log.warning("Stripe webhook %s: session %s not paid yet (payment_status=%s); nobody was credited",
+                        event["id"], session["id"], session.get("payment_status"))
+            return jsonify(status="not_paid_yet"), 200
+
+        payment = (
+            Payment.query.filter_by(razorpay_order_id=session["id"])
+            .with_for_update()
+            .first()
+        )
+        if payment is None:
+            log.error("Stripe webhook %s: no payment row for session %s; nobody was credited",
+                      event["id"], session["id"])
+            return jsonify(status="payment_not_found"), 200
+        if payment.status != "created":
+            log.info("Stripe webhook %s: payment %s already %s; ignoring",
+                     event["id"], payment.id, payment.status)
             return jsonify(status="already_processed"), 200
 
-        payment.status = "paid"
-        payment.razorpay_payment_id = getattr(session, "payment_intent", "unknown")
-        
         user = db.session.get(User, payment.user_id)
-        if user:
-            user.credits = (user.credits or 0) + payment.credits_purchased
-            db.session.commit()
-            
-            # Trigger the email with ALL required fields
+        if user is None:
+            log.error("Stripe webhook %s: payment %s has no user (%s); nobody was credited",
+                      event["id"], payment.id, payment.user_id)
+            return jsonify(status="user_not_found"), 200
+
+        # Mark paid and add the credits in one commit, so they cannot get out of sync.
+        payment.status = "paid"
+        # None, not a placeholder: this column is unique, so a fixed string would
+        # break the second payment that has no payment_intent.
+        payment.razorpay_payment_id = session.get("payment_intent")
+        user.credits = (user.credits or 0) + payment.credits_purchased
+        db.session.commit()
+        log.info("Stripe webhook %s: credited %s credits to user %s (balance now %s)",
+                 event["id"], payment.credits_purchased, user.id, user.credits)
+
+        # The credits are already saved; a mail problem must not turn this into a 500.
+        try:
             send_email.delay(
                 to=user.email,
                 subject="Payment Receipt: Credits Successfully Added",
@@ -103,9 +131,11 @@ def webhook():
                     "credits": payment.credits_purchased,
                     "amount": f"${(payment.amount_paise / 100):.2f}",
                     "timestamp": datetime.now(timezone.utc).strftime("%B %d, %Y at %H:%M UTC"),
-                    "reference_id": payment.razorpay_order_id, # <--- This was missing
-                    "action_url": "http://localhost/profile"
-                }
+                    "reference_id": payment.razorpay_order_id,
+                    "action_url": f"{get_settings().app_url.rstrip('/')}/profile",
+                },
             )
+        except Exception:
+            log.exception("Stripe webhook %s: receipt email could not be queued", event["id"])
 
     return jsonify(status="ok"), 200

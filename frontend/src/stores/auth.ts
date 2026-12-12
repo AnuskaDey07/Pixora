@@ -22,6 +22,12 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // Re-load the profile (credits etc.) from the server.
+  async function refresh() {
+    user.value = await authApi.me()
+    return user.value
+  }
+
   async function login(email: string, password: string) {
     loading.value = true
     error.value = null
@@ -56,5 +62,5 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
   }
 
-  return { user, loading, error, isAuthenticated, isAdmin, bootstrap, login, register, logout }
+  return { user, loading, error, isAuthenticated, isAdmin, bootstrap, refresh, login, register, logout }
 })
