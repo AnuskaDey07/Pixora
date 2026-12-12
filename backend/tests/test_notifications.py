@@ -80,3 +80,63 @@ def test_presence_touch_clear_expire(monkeypatch):
     assert 0 < r.ttl(f"presence:{uid}") <= 300
     presence.clear(uid)
     assert presence.is_present(uid) is False
+
+
+# ---- failures -------------------------------------------------------------
+
+@pytest.fixture
+def away(monkeypatch, mailbox):
+    monkeypatch.setattr(notifications.presence, "is_present", lambda uid: False)
+    monkeypatch.setattr(notifications, "get_settings", lambda: SimpleNamespace(result_link_days=7, app_url="http://app.test/"))
+    return mailbox
+
+
+@pytest.mark.parametrize("status,phrase", [("failed", "went wrong"), ("timeout", "too long")])
+def test_failure_emails_plain_reason_without_raw_error(away, status, phrase):
+    job = _job(status=status, result_key=None, error="Traceback: secret internals")
+    assert notifications.notify_job_failed_if_away(job) is True
+    mail = away[0]
+    assert "didn't finish" in mail["subject"]
+    assert mail["context"]["failed"] is True
+    assert phrase in mail["context"]["reason"]
+    assert mail["context"]["action_url"] == "http://app.test/editor"
+    assert "secret" not in str(mail)
+
+
+def test_failure_skipped_when_present_background_or_not_failed(monkeypatch, away):
+    monkeypatch.setattr(notifications.presence, "is_present", lambda uid: True)
+    assert notifications.notify_job_failed_if_away(_job(status="failed")) is False
+    monkeypatch.setattr(notifications.presence, "is_present", lambda uid: False)
+    assert notifications.notify_job_failed_if_away(_job(status="failed", type="embed")) is False
+    assert notifications.notify_job_failed_if_away(_job(status="done")) is False
+    assert away == []
+
+
+# ---- the email template ---------------------------------------------------
+
+def _render(**ctx):
+    import pathlib
+    import jinja2
+
+    path = pathlib.Path(__file__).parents[1] / "app/templates/emails/job_done.html"
+    return jinja2.Environment(autoescape=True).from_string(path.read_text()).render(
+        email="a@b.co", timestamp="now", reference_id="abc12345", action_url="https://x/y", **ctx
+    )
+
+
+def test_template_done_is_green_with_download_button():
+    html = _render(job_type="Dehaze", link_days=7)
+    assert "Processing complete" in html and "#9ff0cf" in html
+    assert "Download your result" in html and "7 days" in html
+
+
+def test_template_failed_is_red_with_no_download():
+    html = _render(job_type="Dehaze", failed=True, reason="It took too long and was stopped.")
+    assert "Processing failed" in html and "#ff8fa3" in html
+    assert "Open Pixora" in html and "too long" in html
+    assert "Download your result" not in html and "Processing complete" not in html
+
+
+def test_template_purchase_unchanged():
+    html = _render(job_type="Credit Purchase", credits=500, amount="$5.00")
+    assert "Payment confirmed" in html and "View your balance" in html

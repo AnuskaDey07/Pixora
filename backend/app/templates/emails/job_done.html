@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 {% set purchase = job_type == 'Credit Purchase' %}
+{% set failed = failed is defined and failed %}
 {% set sans = "Inter, 'Segoe UI', Helvetica, Arial, sans-serif" %}
 {% set display = "'Space Grotesk', Inter, 'Segoe UI', Helvetica, Arial, sans-serif" %}
 <html lang="en">
@@ -19,7 +20,7 @@
   </style>
 </head>
 <body style="margin:0; padding:0; background-color:#0c0820;">
-<div style="display:none; max-height:0; overflow:hidden; opacity:0;">{{ '%s credits are now in your Pixora account.' % credits if purchase else 'Your Pixora result is ready to view.' }}</div>
+<div style="display:none; max-height:0; overflow:hidden; opacity:0;">{{ '%s credits are now in your Pixora account.' % credits if purchase else ("Your Pixora job didn't finish." if failed else 'Your Pixora result is ready to view.') }}</div>
 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0c0820" style="background-color:#0c0820; font-family:{{ sans }};">
 <tr><td class="outer" align="center" style="padding:56px 24px; background-image:radial-gradient(circle 190px at calc(50% - 220px) 260px, #ff2896 0%, #a32cc4 70%, #6d3beb 99%, transparent 100%), radial-gradient(circle 150px at calc(50% + 230px) calc(100% - 240px), #00beff 0%, #3a7bf0 65%, #6d3beb 99%, transparent 100%);">
@@ -29,10 +30,13 @@
 
     <div style="font-family:{{ display }}; font-size:22px; font-weight:700;">Pixora</div>
 
-    <div style="margin-top:48px; font-size:15px; color:#ffe0f0;">{{ 'Payment confirmed' if purchase else 'Processing complete' }}</div>
+    <div style="margin-top:48px; font-size:15px; color:{{ '#ffe0f0' if purchase else ('#ff8fa3' if failed else '#9ff0cf') }};">{{ 'Payment confirmed' if purchase else ('Processing failed' if failed else 'Processing complete') }}</div>
     {% if purchase %}
     <h1 class="big" style="margin:6px 0 0; font-family:{{ display }}; font-size:128px; line-height:1; letter-spacing:-6px;">{{ credits }}</h1>
     <div style="font-size:20px; font-weight:500;">credits, ready to use</div>
+    {% elif failed %}
+    <h1 style="margin:10px 0 0; font-family:{{ display }}; font-size:44px; line-height:1.1; letter-spacing:-2px;">We couldn't finish your image</h1>
+    <div style="margin-top:12px; font-size:16px; line-height:1.6; color:#e2e8f0;">{{ reason }} Open Pixora and run it again. If it keeps failing, please contact support.</div>
     {% else %}
     <h1 style="margin:10px 0 0; font-family:{{ display }}; font-size:48px; line-height:1.1; letter-spacing:-2px;">Your image is ready</h1>
     <div style="margin-top:12px; font-size:18px;">{{ job_type }} finished successfully.</div>
@@ -57,10 +61,10 @@
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px; border-collapse:separate;">
       <tr><td align="center" bgcolor="#ffffff" style="border-radius:999px; background-color:#ffffff;">
-        <a href="{{ action_url }}" style="display:block; padding:19px; font-family:{{ display }}; font-size:16px; font-weight:700; color:#18113a; text-decoration:none;">{{ 'View your balance' if purchase else 'Download your result' }}</a>
+        <a href="{{ action_url }}" style="display:block; padding:19px; font-family:{{ display }}; font-size:16px; font-weight:700; color:#18113a; text-decoration:none;">{{ 'View your balance' if purchase else ('Open Pixora' if failed else 'Download your result') }}</a>
       </td></tr>
     </table>
-    {% if not purchase and link_days is defined %}
+    {% if not purchase and not failed and link_days is defined %}
     <p style="margin:16px 0 0; text-align:center; font-size:13px; color:#cbd5e1;">This link works for {{ link_days }} days.</p>
     {% endif %}
   </td></tr>
