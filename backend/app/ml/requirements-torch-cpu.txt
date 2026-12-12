@@ -1,0 +1,6 @@
+# torch for CPU images. Lives in its own file (and its own Docker layer, installed
+# FIRST) so that editing any other requirements file never re-downloads torch.
+# Only change this file when you really want a new torch version.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1+cpu
+torchvision==0.20.1+cpu
