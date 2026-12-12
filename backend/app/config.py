@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     mail_username: str = Field(default="", alias="MAIL_USERNAME")
     mail_password: str = Field(default="", alias="MAIL_PASSWORD")
     mail_default_sender: str = Field(default="noreply@pixora.local", alias="MAIL_DEFAULT_SENDER")
+    app_url: str = Field(default="http://localhost", alias="APP_URL")
     mail_use_tls: bool = Field(default=False, alias="MAIL_USE_TLS")
     mail_use_ssl: bool = Field(default=False, alias="MAIL_USE_SSL")
 

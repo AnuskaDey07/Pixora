@@ -4,17 +4,42 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from app.api._decorators import require_admin
+from app.config import get_settings
 from app.extensions import db
 from app.models.image import Image
 from app.models.job import Job
 from app.models.user import User
 from app.services import storage
+from app.tasks.emails import send_email
 
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
+
+
+def _notify_account_status(target: User, enabled: bool) -> None:
+    """Email the user that an admin enabled or disabled their account.
+
+    A disabled user is signed out and can't see in-app messages, so email is the
+    only channel that reaches them. A mail/broker failure must not break the admin action.
+    """
+    app_url = get_settings().app_url.rstrip("/")
+    try:
+        send_email.delay(
+            to=target.email,
+            subject="Your Pixora account has been enabled" if enabled else "Your Pixora account has been disabled",
+            template_name="account_status.html",
+            context={
+                "email": target.email,
+                "enabled": enabled,
+                "timestamp": datetime.now(timezone.utc).strftime("%B %d, %Y at %H:%M UTC"),
+                "action_url": f"{app_url}/login",
+            },
+        )
+    except Exception:
+        current_app.logger.exception("could not queue account status email for %s", target.email)
 
 
 @admin_bp.get("/users")
@@ -48,14 +73,19 @@ def update_user(user: User, user_id: str):
 
     data = request.get_json(silent=True) or {}
 
+    status_changed = False
     if "is_active" in data:
-        target.is_active = bool(data["is_active"])
-        target.disabled_at = None if target.is_active else datetime.now(timezone.utc)
+        new_active = bool(data["is_active"])
+        status_changed = new_active != target.is_active
+        target.is_active = new_active
+        target.disabled_at = None if new_active else datetime.now(timezone.utc)
 
     if "role" in data and data["role"] in ("user", "admin"):
         target.role = data["role"]
 
     db.session.commit()
+    if status_changed:
+        _notify_account_status(target, target.is_active)
     return jsonify(
         id=str(target.id),
         email=target.email,
