@@ -72,6 +72,12 @@ Multipart. Field: `file`.
 **Query:** `limit`, `offset`, `status`, `type`.
 **Response 200:** `{ "jobs": [...], "count": N }`
 
+### ✅ `POST /api/jobs/:id/save`
+Copies a finished job's result into the image library.
+**Response 201:** same shape as upload. **200** if this result was already saved.
+**Side effects:** fires `detect_nsfw` and `embed` jobs automatically.
+**Errors:** 400 invalid id / no result, 404 job not found or result unavailable, 415 invalid image.
+
 ---
 
 ## Search

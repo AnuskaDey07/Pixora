@@ -11,7 +11,7 @@ from app.config import get_settings
 from app.extensions import db, limiter
 from app.models.image import Image
 from app.models.user import User
-from app.services import imaging, jobs as jobs_service, storage
+from app.services import imaging, library, storage
 
 
 images_bp = Blueprint("images", __name__, url_prefix="/api/images")
@@ -36,43 +36,11 @@ def upload(user: User):
     if len(data) > settings.max_content_length_mb * 1024 * 1024:
         return jsonify(error="file_too_large"), 413
 
+    safe_name = secure_filename(file.filename) or "image"
     try:
-        img, mime = imaging.validate_image(data)
+        record = library.add_image(user.id, data, safe_name)
     except imaging.InvalidImageError as exc:
         return jsonify(error="invalid_image", detail=str(exc)), 415
-
-    safe_name = secure_filename(file.filename) or "image"
-    original_key = storage.make_key(f"originals/{user.id}", safe_name)
-    thumb_key = storage.make_key(f"thumbs/{user.id}", f"{safe_name}.png")
-
-    thumb_bytes = imaging.make_thumbnail(img)
-
-    storage.upload_bytes("uploads", original_key, data, mime)
-    storage.upload_bytes("thumbs", thumb_key, thumb_bytes, "image/png")
-
-    record = Image(
-        user_id=user.id,
-        original_key=original_key,
-        thumb_key=thumb_key,
-        filename=safe_name,
-        mime=mime,
-        size_bytes=len(data),
-        width=img.width,
-        height=img.height,
-    )
-    db.session.add(record)
-    db.session.commit()
-
-    # Fire background pipelines: NSFW detection + CLIP embedding
-    for jt in ("detect_nsfw", "embed"):
-        try:
-            job = jobs_service.create_job(
-                user_id=user.id, job_type=jt, image_id=record.id, params={}
-            )
-            jobs_service.enqueue_job(job)
-        except Exception:
-            # Never fail the upload because a background pipeline couldn't queue
-            pass
 
     return jsonify(
         id=str(record.id),
@@ -81,8 +49,8 @@ def upload(user: User):
         height=record.height,
         mime=record.mime,
         size_bytes=record.size_bytes,
-        thumb_url=storage.presigned_url("thumbs", thumb_key, 3600),
-        original_url=storage.presigned_url("uploads", original_key, 3600),
+        thumb_url=storage.presigned_url("thumbs", record.thumb_key, 3600),
+        original_url=storage.presigned_url("uploads", record.original_key, 3600),
         created_at=record.created_at.isoformat() if record.created_at else None,
     ), 201
 

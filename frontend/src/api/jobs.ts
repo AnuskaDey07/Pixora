@@ -1,4 +1,5 @@
 import { api } from './client'
+import type { ImageRecord } from './images'
 
 export type JobStatus = 'pending' | 'running' | 'done' | 'failed' | 'timeout'
 
@@ -30,6 +31,12 @@ export async function createJob(payload: CreateJobPayload): Promise<Job> {
 /** Tell the server we stopped waiting, so it won't email us when this job finishes. */
 export function cancelJob(id: string) {
   api.post(`/jobs/${id}/cancel`).catch(() => {})
+}
+
+/** Copy a finished result into the image library, where it becomes searchable. */
+export async function saveJobResult(id: string): Promise<ImageRecord> {
+  const { data } = await api.post(`/jobs/${id}/save`)
+  return data
 }
 
 export async function getJob(id: string): Promise<Job> {

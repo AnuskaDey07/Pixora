@@ -73,6 +73,11 @@ def _make() -> Celery:
                 "schedule": crontab(minute="*/5"),  # every 5 minutes
                 "options": {"queue": "light"},
             },
+            "retry-missing-embeddings": {
+                "task": "app.tasks.maintenance.retry_missing_embeddings",
+                "schedule": crontab(minute="*/5"),
+                "options": {"queue": "light"},
+            },
         },
     )
 
