@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import os
 from functools import lru_cache
 
@@ -82,7 +83,7 @@ def preload_clip(**_):
     """Load CLIP at startup in the search worker so the first query is fast."""
     if os.environ.get("PRELOAD_CLIP") == "1":
         tag_word_vectors()
-        print("tag vectors ready", flush=True)
+        logging.getLogger(__name__).info("tag vectors ready")
 
 
 @shared_task(name="app.tasks.search.embed_words_task")
