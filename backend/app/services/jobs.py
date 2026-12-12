@@ -86,6 +86,9 @@ def mark_done(job: Job, *, result_key: str, meta: dict | None = None) -> None:
     job.finished_at = datetime.now(timezone.utc)
     db.session.commit()
 
+    from app.services import notifications  # lazy: keeps this module free of import cycles
+    notifications.notify_job_done_if_away(job)
+
 
 def mark_failed(job: Job, *, error: str) -> None:
     job.status = "failed"

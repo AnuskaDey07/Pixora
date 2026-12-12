@@ -7,11 +7,13 @@ import { useAuthStore } from '@/stores/auth'
 import { ACCOUNT_DISABLED_EVENT, hasToken } from '@/api/client'
 import { me } from '@/api/auth'
 import { notify } from '@/composables/useToast'
+import { usePresence } from '@/composables/usePresence'
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const sidebar = computed(() => !route.meta.public)
+usePresence()
 
 // When an admin disables this account: warn wherever the user is, then sign them out.
 let signingOut = false
