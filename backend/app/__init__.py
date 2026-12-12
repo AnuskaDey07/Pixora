@@ -36,8 +36,8 @@ def create_app() -> Flask:
     app.config["MAIL_USERNAME"] = settings.mail_username
     app.config["MAIL_PASSWORD"] = settings.mail_password
     app.config["MAIL_DEFAULT_SENDER"] = settings.mail_default_sender
-    app.config["MAIL_USE_TLS"] = False
-    app.config["MAIL_USE_SSL"] = False
+    app.config["MAIL_USE_TLS"] = settings.mail_use_tls
+    app.config["MAIL_USE_SSL"] = settings.mail_use_ssl
 
     # Initialize extensions
     db.init_app(app)
@@ -56,6 +56,7 @@ def create_app() -> Flask:
     from app.api.jobs import jobs_bp
     from app.api.search import search_bp
     from app.api.payments import payments_bp # Make sure this is here
+    from app.api.presence import presence_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
@@ -64,6 +65,7 @@ def create_app() -> Flask:
     app.register_blueprint(jobs_bp)
     app.register_blueprint(search_bp)
     app.register_blueprint(payments_bp) 
+    app.register_blueprint(presence_bp)
     # Make sure this is here
     app.register_blueprint(chat_bp)
 

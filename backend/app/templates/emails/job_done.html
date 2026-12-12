@@ -1,96 +1,77 @@
 <!DOCTYPE html>
-<html>
+{% set purchase = job_type == 'Credit Purchase' %}
+{% set failed = failed is defined and failed %}
+{% set sans = "Inter, 'Segoe UI', Helvetica, Arial, sans-serif" %}
+{% set display = "'Space Grotesk', Inter, 'Segoe UI', Helvetica, Arial, sans-serif" %}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="supported-color-schemes" content="dark">
+  <title>{{ subject }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    @media (max-width:480px) {
+      .outer { padding:28px 12px !important; }
+      .card { padding:32px 22px !important; }
+      .big { font-size:96px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0; padding:0; background-color:#0c0820;">
+<div style="display:none; max-height:0; overflow:hidden; opacity:0;">{{ '%s credits are now in your Pixora account.' % credits if purchase else ("Your Pixora job didn't finish." if failed else 'Your Pixora result is ready to view.') }}</div>
 
-<body
-  style="background-color: #0f172a; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 40px 20px;">
-  <div
-    style="max-width: 600px; margin: 0 auto; background-color: #1e293b; border: 1px solid #334155; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0c0820" style="background-color:#0c0820; font-family:{{ sans }};">
+<tr><td class="outer" align="center" style="padding:56px 24px; background-image:radial-gradient(circle 190px at calc(50% - 220px) 260px, #ff2896 0%, #a32cc4 70%, #6d3beb 99%, transparent 100%), radial-gradient(circle 150px at calc(50% + 230px) calc(100% - 240px), #00beff 0%, #3a7bf0 65%, #6d3beb 99%, transparent 100%);">
 
-    <!-- Header -->
-    <div style="background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%); padding: 24px; text-align: center;">
-      <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 700; letter-spacing: -0.5px;">Pixora</h1>
-      <p style="margin: 4px 0 0 0; color: #e0e7ff; font-size: 14px;">{{ subject }}</p>
-    </div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:528px; border-collapse:separate;">
+  <tr><td class="card" bgcolor="#1f1648" style="padding:44px; border-radius:40px; border:1px solid #4a4175; background-color:#1f1648; background-color:rgba(24,17,58,0.62); -webkit-backdrop-filter:blur(32px); backdrop-filter:blur(32px); box-shadow:0 40px 90px rgba(0,0,0,0.5); color:#ffffff;">
 
-    <!-- Body -->
-    <div style="padding: 32px 24px;">
-      <h2 style="margin-top: 0; color: #f8fafc; font-size: 20px;">
-        {% if job_type == 'Credit Purchase' %}
-        Payment Confirmed
-        {% else %}
-        Your job is ready
-        {% endif %}
-      </h2>
+    <div style="font-family:{{ display }}; font-size:22px; font-weight:700;">Pixora</div>
 
-      <p style="color: #cbd5e1; font-size: 15px; line-height: 1.6;">
-        Hi {{ email.split('@')[0] }},
-      </p>
+    <div style="margin-top:48px; font-size:15px; color:{{ '#ffe0f0' if purchase else ('#ff8fa3' if failed else '#9ff0cf') }};">{{ 'Payment confirmed' if purchase else ('Processing failed' if failed else 'Processing complete') }}</div>
+    {% if purchase %}
+    <h1 class="big" style="margin:6px 0 0; font-family:{{ display }}; font-size:128px; line-height:1; letter-spacing:-6px;">{{ credits }}</h1>
+    <div style="font-size:20px; font-weight:500;">credits, ready to use</div>
+    {% elif failed %}
+    <h1 style="margin:10px 0 0; font-family:{{ display }}; font-size:44px; line-height:1.1; letter-spacing:-2px;">We couldn't finish your image</h1>
+    <div style="margin-top:12px; font-size:16px; line-height:1.6; color:#e2e8f0;">{{ reason }} Open Pixora and run it again. If it keeps failing, please contact support.</div>
+    {% else %}
+    <h1 style="margin:10px 0 0; font-family:{{ display }}; font-size:48px; line-height:1.1; letter-spacing:-2px;">Your image is ready</h1>
+    <div style="margin-top:12px; font-size:18px;">{{ job_type }} finished successfully.</div>
+    {% endif %}
 
-      {% if job_type == 'Credit Purchase' %}
-      <p style="color: #cbd5e1; font-size: 15px; line-height: 1.6;">
-        Thank you for your purchase. Your account has been successfully topped up. Here are your transaction details:
-      </p>
-      {% else %}
-      <p style="color: #cbd5e1; font-size: 15px; line-height: 1.6;">
-        Great news. Your ML job has finished processing successfully. Here are the details of your completed task:
-      </p>
-      {% endif %}
+    {% set rows = [
+      ('Account', email),
+      ('Type', job_type),
+      ('Amount paid', amount if purchase else none),
+      ('Credits used', credits_deducted if credits_deducted is defined else none),
+      ('Date', timestamp),
+      ('Reference', reference_id if reference_id is defined else none)
+    ] %}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:34px; border-collapse:separate; border-spacing:0 10px; font-size:14px;">
+      {% for label, value in rows if value is not none %}
+      <tr>
+        <td bgcolor="#30285a" style="padding:14px 10px 14px 20px; border-radius:24px 0 0 24px; background-color:#30285a; background-color:rgba(255,255,255,0.08); color:#cbd5e1; white-space:nowrap;">{{ label }}</td>
+        <td bgcolor="#30285a" align="right" style="padding:14px 20px 14px 0; border-radius:0 24px 24px 0; background-color:#30285a; background-color:rgba(255,255,255,0.08); color:#ffffff; word-break:break-word;">{{ value }}</td>
+      </tr>
+      {% endfor %}
+    </table>
 
-      <!-- Details Box -->
-      <div
-        style="background-color: #0f172a; border-radius: 8px; padding: 20px; margin: 24px 0; border: 1px solid #334155;">
-        <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-          <tr>
-            <td style="color: #94a3b8; padding-bottom: 12px;">Transaction/Job Type</td>
-            <td style="color: #f8fafc; font-weight: 600; text-align: right; padding-bottom: 12px;">{{ job_type }}</td>
-          </tr>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px; border-collapse:separate;">
+      <tr><td align="center" bgcolor="#ffffff" style="border-radius:999px; background-color:#ffffff;">
+        <a href="{{ action_url }}" style="display:block; padding:19px; font-family:{{ display }}; font-size:16px; font-weight:700; color:#18113a; text-decoration:none;">{{ 'View your balance' if purchase else ('Open Pixora' if failed else 'Download your result') }}</a>
+      </td></tr>
+    </table>
+    {% if not purchase and not failed and link_days is defined %}
+    <p style="margin:16px 0 0; text-align:center; font-size:13px; color:#cbd5e1;">This link works for {{ link_days }} days.</p>
+    {% endif %}
+  </td></tr>
+  </table>
 
-          {% if job_type == 'Credit Purchase' %}
-          <tr>
-            <td style="color: #94a3b8; padding-bottom: 12px;">Credits Added</td>
-            <td style="color: #818cf8; font-weight: 600; text-align: right; padding-bottom: 12px;">+{{ credits }} ✨</td>
-          </tr>
-          <tr>
-            <td style="color: #94a3b8; padding-bottom: 12px;">Amount Paid</td>
-            <td style="color: #f8fafc; text-align: right; padding-bottom: 12px;">{{ amount }}</td>
-          </tr>
-          {% else %}
-          <tr>
-            <td style="color: #94a3b8; padding-bottom: 12px;">Credits Deducted</td>
-            <td style="color: #f43f5e; text-align: right; padding-bottom: 12px;">-{{ credits_deducted }}</td>
-          </tr>
-          {% endif %}
-
-          <tr>
-            <td style="color: #94a3b8; padding-bottom: 12px;">Date & Time</td>
-            <td style="color: #f8fafc; text-align: right; padding-bottom: 12px;">{{ timestamp }}</td>
-          </tr>
-                    <tr>
-            <td style="color: #94a3b8;">Reference ID</td>
-            <td style="color: #f8fafc; font-family: monospace; font-size: 12px; text-align: right; word-break: break-all; max-width: 200px;">
-              {{ reference_id }}
-            </td>
-          </tr>
-        </table>
-      </div>
-
-      <!-- Action Button -->
-      <div style="text-align: center; margin-top: 32px;">
-        <a href="{{ action_url }}"
-          style="display: inline-block; background-color: #4f46e5; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 6px; font-weight: 600; font-size: 14px;">
-          {% if job_type == 'Credit Purchase' %}
-          View Profile & Balance
-          {% else %}
-          View Result in Gallery
-          {% endif %}
-        </a>
-      </div>
-
-      <p style="color: #64748b; font-size: 12px; margin-top: 32px; text-align: center;">
-        If you didn't request this, please contact support immediately.
-      </p>
-    </div>
-  </div>
+  <p style="margin:24px 0 0; font-size:12px; color:#a79dcc;">If you didn't request this, please contact support.</p>
+</td></tr>
+</table>
 </body>
-
 </html>

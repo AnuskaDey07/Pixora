@@ -5,6 +5,7 @@ import type { Job } from '@/api/jobs'
 import * as jobsApi from '@/api/jobs'
 import router from '@/router'
 import { notify } from '@/composables/useToast'
+import { askNotifyPermission, notifyWhenAway } from '@/composables/useDesktopNotify'
 
 const toolNames: Record<string, string> = {
   resize: 'Resize', convert: 'Format conversion', remove_bg: 'Background removal', inpaint: 'Erase or replace',
@@ -73,6 +74,7 @@ export const useEditorStore = defineStore('editor', () => {
 
   function cancel(t: EditorTool) {
     if (activeJobs.value[t]) {
+      if (activeJobs.value[t].job) jobsApi.cancelJob(activeJobs.value[t].job!.id)
       activeJobs.value[t].busy = false
       activeJobs.value[t].job = null
     }
@@ -108,6 +110,7 @@ export const useEditorStore = defineStore('editor', () => {
       ? { actionLabel: 'View', onAction: () => showResult(t, runImage) }
       : {})
     
+    askNotifyPermission() // runs inside the click that started the job, as browsers require
     state.busy = true
     state.error = null
     state.job = null
@@ -123,7 +126,7 @@ export const useEditorStore = defineStore('editor', () => {
       })
 
       // If cancelled while starting
-      if (!state.busy) return
+      if (!state.busy) { jobsApi.cancelJob(j.id); return }
       state.job = j
 
       const TIMEOUT_MS = 600_000
@@ -140,6 +143,7 @@ export const useEditorStore = defineStore('editor', () => {
           state.resultUrl = current.result_url
           state.resultMeta = current.meta
           notify(`${label} finished`, { ...viewAction(), duration: 8000 })
+          notifyWhenAway(`${label} finished`, 'Your result is ready. Click to open it.', current.result_url)
           return
         }
         if (current.status === 'failed' || current.status === 'timeout') {

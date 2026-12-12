@@ -30,6 +30,10 @@ class Settings(BaseSettings):
 
     # --- Redis / Celery ---
     redis_url: str = Field(default="redis://redis:6379/0", alias="REDIS_URL")
+    # A user with no activity for this long counts as away and gets finished work by email.
+    presence_idle_seconds: int = Field(default=300, alias="PRESENCE_IDLE_SECONDS")
+    # How long the download link in the email works (max 7 days).
+    result_link_days: int = Field(default=7, alias="RESULT_LINK_DAYS")
     celery_broker_url: str = Field(default="redis://redis:6379/1", alias="CELERY_BROKER_URL")
     celery_result_backend: str = Field(default="redis://redis:6379/2", alias="CELERY_RESULT_BACKEND")
 
@@ -66,17 +70,13 @@ class Settings(BaseSettings):
     mail_username: str = Field(default="", alias="MAIL_USERNAME")
     mail_password: str = Field(default="", alias="MAIL_PASSWORD")
     mail_default_sender: str = Field(default="noreply@pixora.local", alias="MAIL_DEFAULT_SENDER")
+    app_url: str = Field(default="http://localhost", alias="APP_URL")
+    mail_use_tls: bool = Field(default=False, alias="MAIL_USE_TLS")
+    mail_use_ssl: bool = Field(default=False, alias="MAIL_USE_SSL")
 
     @property
     def allowed_mimes_set(self) -> set[str]:
         return {m.strip() for m in self.allowed_image_mimes.split(",") if m.strip()}
-
-    # --- Mail ---
-    mail_server: str = Field(default="mailpit", alias="MAIL_SERVER")
-    mail_port: int = Field(default=1025, alias="MAIL_PORT")
-    mail_username: str = Field(default="", alias="MAIL_USERNAME")
-    mail_password: str = Field(default="", alias="MAIL_PASSWORD")
-    mail_default_sender: str = Field(default="noreply@pixora.local", alias="MAIL_DEFAULT_SENDER")
 
 
 @lru_cache
