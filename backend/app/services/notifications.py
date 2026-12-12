@@ -41,18 +41,67 @@ def _download_name(job: Job) -> str:
     return f"pixora-{job.type.replace('_', '-')}-{str(job.id)[:8]}.{ext}"
 
 
+def _away_user(job: Job) -> User | None:
+    """The job's owner, if they are active in the system and not at the keyboard."""
+    if job.type not in JOB_LABELS or presence.is_present(job.user_id):
+        return None
+    user = db.session.get(User, job.user_id)
+    if user is None or not user.is_active:
+        return None
+    return user
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).strftime("%B %d, %Y at %H:%M UTC")
+
+
+def notify_job_failed_if_away(job: Job) -> bool:
+    """Email an away user that their job crashed or timed out. Never raises.
+
+    The raw error is not sent (it can hold internal details); the user gets a plain sentence.
+    """
+    if job.status not in ("failed", "timeout"):
+        return False
+    try:
+        user = _away_user(job)
+        if user is None:
+            return False
+        label = JOB_LABELS[job.type]
+        reason = (
+            "It took too long and was stopped."
+            if job.status == "timeout"
+            else "Something went wrong while processing it."
+        )
+        _queue_email(
+            to=user.email,
+            subject=f"Your {label} job didn't finish",
+            template_name="job_done.html",
+            context={
+                "email": user.email,
+                "failed": True,
+                "reason": reason,
+                "job_type": label,
+                "timestamp": _now(),
+                "reference_id": str(job.id)[:8],
+                "action_url": f"{get_settings().app_url.rstrip('/')}/editor",
+            },
+        )
+        return True
+    except Exception:
+        log.exception("could not send job-failed email for job %s", job.id)
+        return False
+
+
 def notify_job_done_if_away(job: Job) -> bool:
     """Email a download link when a finished job's owner is not at the keyboard.
 
     Never raises: a mail or storage problem must not turn a finished job into a failed one.
     """
-    if job.status != "done" or not job.result_key or job.type not in JOB_LABELS:
+    if job.status != "done" or not job.result_key:
         return False
     try:
-        if presence.is_present(job.user_id):
-            return False
-        user = db.session.get(User, job.user_id)
-        if user is None or not user.is_active:
+        user = _away_user(job)
+        if user is None:
             return False
 
         days = min(get_settings().result_link_days, MAX_LINK_DAYS)
@@ -67,7 +116,7 @@ def notify_job_done_if_away(job: Job) -> bool:
             context={
                 "email": user.email,
                 "job_type": label,
-                "timestamp": datetime.now(timezone.utc).strftime("%B %d, %Y at %H:%M UTC"),
+                "timestamp": _now(),
                 "reference_id": str(job.id)[:8],
                 "action_url": link,
                 "link_days": days,

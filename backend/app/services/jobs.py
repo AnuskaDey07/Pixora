@@ -96,9 +96,15 @@ def mark_failed(job: Job, *, error: str) -> None:
     job.finished_at = datetime.now(timezone.utc)
     db.session.commit()
 
+    from app.services import notifications
+    notifications.notify_job_failed_if_away(job)
+
 
 def mark_timeout(job: Job) -> None:
     job.status = "timeout"
     job.error = "job exceeded time limit"
     job.finished_at = datetime.now(timezone.utc)
     db.session.commit()
+
+    from app.services import notifications
+    notifications.notify_job_failed_if_away(job)
