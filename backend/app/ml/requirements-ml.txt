@@ -1,18 +1,17 @@
-# Base ML dependencies — CPU only.
+# Base ML dependencies - CPU only. torch itself is in requirements-torch-cpu.txt.
+# Everything here is PINNED so a rebuild is reproducible and cache-friendly.
 
---extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.5.1+cpu
-torchvision==0.20.1+cpu
-
-# Upgraded for YOLOE support
-ultralytics>=8.3.100
+# Upgraded for YOLOE support (8.3.150: first pinned release compatible with numpy 2.1.3; 8.3.100 needs numpy<=2.1.1)
+ultralytics==8.3.150
 opencv-python-headless==4.10.0.84
+# ultralytics depends on opencv-python; pin it to the same version as headless,
+# otherwise pip fetches the newest release (5.x) next to 4.10 and they clash.
+opencv-python==4.10.0.84
 numpy==2.1.3
 Pillow==10.4.0
 
-# CLIP for YOLOE text prompts
-clip-anytorch
-setuptools
+# CLIP for YOLOE text prompts (setuptools is pinned in requirements-ml-extra.txt)
+clip-anytorch==2.6.0
 
 # NSFW models
 transformers==4.45.2
@@ -25,5 +24,3 @@ rembg==2.0.59
 
 # Force redis to stay at a version compatible with Celery/kombu
 redis>=6.1.0
-
-groq
