@@ -54,3 +54,5 @@ yolo*.pt
 core.*
 !backend/app/ml/models/*.pth
 !backend/app/ml/models/*.pt
+# ── smart-start build stamps ──
+.pixora/
