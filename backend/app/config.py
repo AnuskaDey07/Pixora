@@ -30,6 +30,10 @@ class Settings(BaseSettings):
 
     # --- Redis / Celery ---
     redis_url: str = Field(default="redis://redis:6379/0", alias="REDIS_URL")
+    # A user with no activity for this long counts as away and gets finished work by email.
+    presence_idle_seconds: int = Field(default=300, alias="PRESENCE_IDLE_SECONDS")
+    # How long the download link in the email works (max 7 days).
+    result_link_days: int = Field(default=7, alias="RESULT_LINK_DAYS")
     celery_broker_url: str = Field(default="redis://redis:6379/1", alias="CELERY_BROKER_URL")
     celery_result_backend: str = Field(default="redis://redis:6379/2", alias="CELERY_RESULT_BACKEND")
 

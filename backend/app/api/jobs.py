@@ -9,7 +9,7 @@ from app.api._decorators import require_auth
 from app.models.image import Image
 from app.models.job import Job
 from app.models.user import User
-from app.services import jobs as jobs_service, storage
+from app.services import jobs as jobs_service, presence, storage
 
 
 jobs_bp = Blueprint("jobs", __name__, url_prefix="/api/jobs")
@@ -90,6 +90,10 @@ def get_job(user: User, job_id: str):
     job = Job.query.filter_by(id=jid, user_id=user.id).first()
     if job is None:
         return jsonify(error="not_found"), 404
+
+    # Someone polling a running job is watching it: don't email them the result.
+    if job.status in ("pending", "running"):
+        presence.touch(user.id)
 
     return jsonify(_serialize(job))
 

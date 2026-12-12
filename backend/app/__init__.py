@@ -56,6 +56,7 @@ def create_app() -> Flask:
     from app.api.jobs import jobs_bp
     from app.api.search import search_bp
     from app.api.payments import payments_bp # Make sure this is here
+    from app.api.presence import presence_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
@@ -64,6 +65,7 @@ def create_app() -> Flask:
     app.register_blueprint(jobs_bp)
     app.register_blueprint(search_bp)
     app.register_blueprint(payments_bp) 
+    app.register_blueprint(presence_bp)
     # Make sure this is here
     app.register_blueprint(chat_bp)
 

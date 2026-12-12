@@ -1,4 +1,5 @@
 import { api, setTokens, clearTokens } from './client'
+import { sendPresence } from './presence'
 
 export interface User {
   id: string
@@ -26,5 +27,6 @@ export async function me(): Promise<User> {
 }
 
 export function logout() {
+  sendPresence('offline') // before the token is removed, so finished jobs are emailed from now on
   clearTokens()
 }
