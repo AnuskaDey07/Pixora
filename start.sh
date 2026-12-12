@@ -188,8 +188,15 @@ fi
 if ! command -v stripe >/dev/null 2>&1; then
   warn "stripe CLI not found - payments webhooks won't be forwarded. Install it or use --no-stripe."; exit 0
 fi
-if pgrep -f "stripe listen" >/dev/null 2>&1; then
-  log "Stripe listener already running - not starting another."; exit 0
+# Only a listener that forwards to our webhook counts. A bare `stripe listen` (or one
+# started without --forward-to) prints events but never delivers them, so credits would
+# not be added. Such listeners are left alone and ours is started next to them.
+HOOK_PATH="api/payments/webhook"
+if ps -eo args 2>/dev/null | grep "[s]tripe listen" | grep -- "--forward-to" | grep -q "$HOOK_PATH"; then
+  log "Stripe listener already running and forwarding - not starting another."; exit 0
+fi
+if ps -eo args 2>/dev/null | grep -q "[s]tripe listen"; then
+  warn "found a 'stripe listen' that does not forward to $HOOK_PATH (ignoring it) - starting one that does."
 fi
 log "starting Stripe webhook listener (Ctrl+C stops the listener only; containers keep running)..."
 stripe listen --events checkout.session.completed --forward-to "localhost:${NGINX_HTTP_PORT:-80}/api/payments/webhook"

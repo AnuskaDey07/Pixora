@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useJobsStore } from './jobs'
+import { useImagesStore } from './images'
 import type { Job } from '@/api/jobs'
 import * as jobsApi from '@/api/jobs'
 import router from '@/router'
@@ -10,12 +11,12 @@ import { askNotifyPermission, notifyWhenAway } from '@/composables/useDesktopNot
 const toolNames: Record<string, string> = {
   resize: 'Resize', convert: 'Format conversion', remove_bg: 'Background removal', inpaint: 'Erase or replace',
   dehaze: 'Dehaze', generate: 'Text to image', img2img: 'Restyle', controlnet: 'Sketch guided',
-  detect_objects: 'Find objects', detect_ai: 'AI-made check', detect_nsfw: 'Safety check', embed: 'Index for search',
+  detect_objects: 'Find objects', detect_ai: 'AI-made check', detect_nsfw: 'Safety check',
 }
 
 export type EditorTool =
   | 'resize' | 'convert' | 'remove_bg' | 'dehaze' |'detect_nsfw' | 'detect_ai'
-  | 'detect_objects' | 'generate' | 'img2img' | 'inpaint' | 'controlnet' | 'embed' | 'prompt_blur'
+  | 'detect_objects' | 'generate' | 'img2img' | 'inpaint' | 'controlnet' | 'prompt_blur'
 
 export const useEditorStore = defineStore('editor', () => {
   const imageId = ref<string | null>(null)
@@ -29,6 +30,8 @@ export const useEditorStore = defineStore('editor', () => {
     resultMeta: Record<string, unknown> | null
     error: string | null
     busy: boolean
+    saving?: boolean
+    saved?: boolean
   }>>({})
 
   function _initTool(t: EditorTool) {
@@ -116,6 +119,8 @@ export const useEditorStore = defineStore('editor', () => {
     state.job = null
     state.resultUrl = null
     state.resultMeta = null
+    state.saving = false
+    state.saved = false
 
     try {
       const jobsStore = useJobsStore()
@@ -164,9 +169,28 @@ export const useEditorStore = defineStore('editor', () => {
     }
   }
 
+  async function saveResult() {
+    const state = currentState.value
+    const job = state.job
+    if (!job || !state.resultUrl || state.saving || state.saved) return
+    state.saving = true
+    try {
+      const record = await jobsApi.saveJobResult(job.id)
+      const images = useImagesStore()
+      // Add to the strip without switching images, so the current results stay on screen.
+      if (!images.items.some((i) => i.id === record.id)) images.items = [record, ...images.items]
+      if (state.job?.id === job.id) state.saved = true
+      notify('Saved to your library')
+    } catch {
+      notify("Couldn't save to your library", { kind: 'error' })
+    } finally {
+      state.saving = false
+    }
+  }
+
   return {
     imageId, tool, params, activeJobs,
     currentState, isRunning, runningCount,
-    setImage, setTool, cancel, run, showResult
+    setImage, setTool, cancel, run, showResult, saveResult
   }
 })
