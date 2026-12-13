@@ -74,6 +74,14 @@ class Settings(BaseSettings):
     mail_use_tls: bool = Field(default=False, alias="MAIL_USE_TLS")
     mail_use_ssl: bool = Field(default=False, alias="MAIL_USE_SSL")
 
+    # --- CORS ---
+    # Comma-separated origins, e.g. "https://app.example.com". Empty = same origin only.
+    cors_allowed_origins: str = Field(default="", alias="CORS_ALLOWED_ORIGINS")
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.cors_allowed_origins.split(",") if o.strip()]
+
     @property
     def allowed_mimes_set(self) -> set[str]:
         return {m.strip() for m in self.allowed_image_mimes.split(",") if m.strip()}
