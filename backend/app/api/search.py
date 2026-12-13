@@ -1,7 +1,6 @@
 """Search endpoints — semantic and similarity. Uses pgvector."""
 from __future__ import annotations
 
-import io
 import uuid
 from functools import lru_cache
 from types import SimpleNamespace

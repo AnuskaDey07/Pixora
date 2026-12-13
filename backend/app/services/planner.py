@@ -72,9 +72,12 @@ def _clause(c: str) -> list[dict]:
         w, h = re.search(r"width\D{0,8}(\d+)", c), re.search(r"height\D{0,8}(\d+)", c)
         n = re.search(r"(\d+)", c)
         p = {}
-        if w: p["width"] = int(w[1])
-        if h: p["height"] = int(h[1])
-        if not p and n: p["width"] = int(n[1])
+        if w:
+            p["width"] = int(w[1])
+        if h:
+            p["height"] = int(h[1])
+        if not p and n:
+            p["width"] = int(n[1])
         return [{"tool": "resize", "params": p}]
     if re.search(r"nsfw|explicit|adult", c):
         return [{"tool": "detect_nsfw", "params": {}}]

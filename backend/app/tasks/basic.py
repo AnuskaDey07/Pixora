@@ -6,7 +6,6 @@ import io
 from app.tasks.celery_app import celery_app
 from PIL import Image
 
-from app.extensions import db
 from app.models.image import Image as ImageModel
 from app.models.job import Job
 from app.services import imaging, jobs, storage
