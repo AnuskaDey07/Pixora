@@ -1,0 +1,8 @@
+# Lint rules are ruff's defaults. CI runs `ruff check .` from this folder.
+
+[lint.per-file-ignores]
+# Third-party model code, kept as published.
+"app/ml/_taylorformer/*" = ["F401", "F841"]
+# Chat feature is still being built (see "Step 4" in api/chat.py). Remove once done.
+"app/api/chat.py" = ["F401", "F841"]
+"app/ml/agent.py" = ["F401"]

@@ -19,7 +19,6 @@ def _load():
     if _processor is not None and _model is not None:
         return _processor, _model
 
-    import torch
     from transformers import CLIPSegProcessor, CLIPSegForImageSegmentation
 
     _processor = CLIPSegProcessor.from_pretrained(_MODEL_ID)

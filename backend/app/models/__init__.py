@@ -23,4 +23,6 @@ __all__ = [
     "Conversation",
     "Message",
     "Step",
+    "ChatSession",
+    "ChatMessage",
 ]

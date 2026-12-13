@@ -6,7 +6,6 @@ import io
 from celery import shared_task
 from PIL import Image
 
-from app.extensions import db
 from app.ml import _stub as ml
 from app.models.image import Image as ImageModel
 from app.models.job import Job

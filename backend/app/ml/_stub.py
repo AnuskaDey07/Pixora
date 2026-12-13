@@ -8,7 +8,7 @@ Set ML_STUB_MODE=false in .env when real models are wired in.
 """
 from __future__ import annotations
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from app.ml.base import MLResult
 

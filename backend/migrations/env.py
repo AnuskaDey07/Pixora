@@ -3,7 +3,7 @@ from logging.config import fileConfig
 
 from flask import current_app
 
-from app.models import Payment, User
+from app.models import Payment, User  # noqa: F401  (registers the models for Alembic)
 from alembic import context
 
 # this is the Alembic Config object, which provides

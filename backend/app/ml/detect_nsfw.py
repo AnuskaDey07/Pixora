@@ -1,7 +1,6 @@
 """NSFW detection with regional blurring using ViT, NudeNet, and YOLO."""
 from __future__ import annotations
 
-import io
 import time
 from typing import Any
 import numpy as np
