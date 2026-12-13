@@ -545,7 +545,6 @@ else:
     # The presigned URL is signed for localhost:9000 (browser-facing).
     # Inside the container we hit MinIO directly with the internal client
     # and credentials — that tests "did the object actually land?"
-    from app.config import get_settings
     from app.services import storage as storage_svc
 
     # The result_key is in the DB, not in the API response. Fetch it.

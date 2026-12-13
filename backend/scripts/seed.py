@@ -21,8 +21,6 @@ from __future__ import annotations
 import io
 import sys
 import time
-import uuid
-from datetime import datetime, timezone
 
 from PIL import Image, ImageDraw
 

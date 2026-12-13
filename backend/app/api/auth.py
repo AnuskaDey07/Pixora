@@ -143,7 +143,8 @@ def change_password(user: User):
 def send_otp():
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or "").strip().lower()
-    if not email: return jsonify(error="missing_email"), 400
+    if not email:
+        return jsonify(error="missing_email"), 400
 
     otp_code = str(random.randint(100000, 999999))
     expires = datetime.now(timezone.utc) + timedelta(minutes=10)
