@@ -21,9 +21,24 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16 # same as docker-compose.yml
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: pixora_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d pixora_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
-      # The tests never connect; the app only needs the setting to exist.
-      DATABASE_URL: postgresql+psycopg://ci:ci@localhost:5432/ci
+      DATABASE_URL: postgresql+psycopg://ci:ci@localhost:5432/pixora_test
+      # Tables in this database are dropped by the tests.
+      TEST_DATABASE_URL: postgresql+psycopg://ci:ci@localhost:5432/pixora_test
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
