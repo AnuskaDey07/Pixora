@@ -44,7 +44,10 @@ def create_app() -> Flask:
     migrate.init_app(app, db)
     jwt.init_app(app)
     limiter.init_app(app)
-    cors.init_app(app, resources={r"/api/*": {"origins": "*"}})
+    # Pixora's own frontend calls /api on the same origin and needs no CORS. Only
+    # sites listed in CORS_ALLOWED_ORIGINS may call the API from a browser.
+    if settings.cors_origins:
+        cors.init_app(app, resources={r"/api/*": {"origins": settings.cors_origins}})
     mail.init_app(app)
 
     from app import models  # noqa: F401
