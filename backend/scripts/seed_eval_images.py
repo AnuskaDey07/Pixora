@@ -1,6 +1,7 @@
 """Download test images from Wikimedia Commons, upload them, write eval labels.
 
 Run on the host from the repo root:  python3 backend/scripts/seed_eval_images.py
+Create the eval@user.com account on the register page first.
 Safe to rerun: finished downloads and uploads are skipped.
 """
 import getpass
@@ -74,11 +75,11 @@ def main():
     password = getpass.getpass(f"Password for {EMAIL} (min 8 chars): ")
     creds = {"email": EMAIL, "password": password}
     try:
-        post_json("/auth/register", creds)
+        token = post_json("/auth/login", creds)["access_token"]
     except HTTPError as exc:
-        if exc.code != 409:  # 409 = already registered
+        if exc.code != 401:
             raise
-    token = post_json("/auth/login", creds)["access_token"]
+        raise SystemExit(f"Sign-in failed. Register {EMAIL} on the register page, or check the password.") from exc
 
     images = {label: download(label) for label in CATEGORIES}
 

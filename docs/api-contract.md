@@ -12,10 +12,14 @@ Content type: `application/json` unless noted.
 
 ## Auth
 
-### ✅ `POST /api/auth/register`
-**Request:** `{ "email": "...", "password": "..." }`
-**Response 201:** `{ "id": "...", "email": "...", "role": "user" }`
-**Errors:** 400 invalid, 409 email taken.
+### ✅ `POST /api/auth/send-otp`
+**Request:** `{ "email": "..." }`
+**Response 200:** emails a 6-digit code, valid for 10 minutes.
+
+### ✅ `POST /api/auth/register-with-otp`
+**Request:** `{ "email": "...", "password": "...", "otp": "..." }`
+**Response 201:** `{ "message": "Registration successful" }`
+**Errors:** 400 invalid input or code, 409 email taken.
 
 ### ✅ `POST /api/auth/login`
 **Request:** `{ "email": "...", "password": "..." }`
@@ -117,7 +121,8 @@ All require `role == "admin"`.
 
 | Endpoint | Limit |
 |---|---|
-| `POST /api/auth/register` | 10/hour |
+| `POST /api/auth/send-otp` | 10/hour |
+| `POST /api/auth/register-with-otp` | 10/hour |
 | `POST /api/auth/login` | 30/hour |
 | `POST /api/auth/refresh` | 60/hour |
 | `POST /api/auth/change-password` | 10/hour |
