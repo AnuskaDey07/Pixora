@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     jwt_access_token_expires_minutes: int = Field(default=30, alias="JWT_ACCESS_TOKEN_EXPIRES_MINUTES")
     jwt_refresh_token_expires_days: int = Field(default=14, alias="JWT_REFRESH_TOKEN_EXPIRES_DAYS")
 
+    # --- Google sign-in ---
+    # OAuth client ID from Google Cloud. Empty = the Google button is hidden.
+    google_client_id: str = Field(default="", alias="GOOGLE_CLIENT_ID")
+
     # --- Database ---
     database_url: str = Field(alias="DATABASE_URL")
 

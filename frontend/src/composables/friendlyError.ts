@@ -10,6 +10,9 @@ const messages: Record<string, string> = {
   account_disabled: 'This account has been disabled. Ask an administrator to enable it.',
   invalid_credentials: 'Wrong email or password.',
   login_failed: "We couldn't sign you in. Please try again.",
+  invalid_google_token: "Google couldn't confirm your sign-in. Please try again.",
+  email_not_verified: 'Verify your email address with Google first, then try again.',
+  google_unavailable: "Can't reach Google right now. Please try again.",
   'Network Error': "Can't reach the server. Check your connection and try again.",
 }
 

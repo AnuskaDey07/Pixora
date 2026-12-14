@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { notify } from '@/composables/useToast'
 import OtpInput from '@/components/OtpInput.vue'
+import GoogleSignIn from '@/components/GoogleSignIn.vue'
 
 const email = ref('')
 const password = ref('')
@@ -108,6 +109,7 @@ function cancelOtp() { showOtpModal.value = false; otpCode.value = ''; localErro
             {{ isSendingOtp ? 'Sending code…' : 'Create account' }}
           </button>
         </form>
+        <GoogleSignIn @signed-in="router.push('/dashboard')" />
         <p class="mt-4 text-center text-sm text-slate-500">Already have an account? <RouterLink to="/login" class="text-brand-400 hover:underline">Sign in</RouterLink></p>
       </div>
     </div>
