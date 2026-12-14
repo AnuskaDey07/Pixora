@@ -43,6 +43,20 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function loginWithGoogle(credential: string) {
+    loading.value = true
+    error.value = null
+    try {
+      user.value = await authApi.loginWithGoogle(credential)
+      try { user.value = await authApi.me() } catch { /* keep the basic profile */ }
+    } catch (e: any) {
+      error.value = e?.response?.data?.error ?? 'login_failed'
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function register(email: string, password: string) {
     loading.value = true
     error.value = null
@@ -62,5 +76,5 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
   }
 
-  return { user, loading, error, isAuthenticated, isAdmin, bootstrap, refresh, login, register, logout }
+  return { user, loading, error, isAuthenticated, isAdmin, bootstrap, refresh, login, loginWithGoogle, register, logout }
 })

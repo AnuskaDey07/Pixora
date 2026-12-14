@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import random
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, jsonify, request
@@ -10,10 +11,11 @@ from flask_mail import Message
 from sqlalchemy.exc import IntegrityError
 
 from app.api._decorators import require_auth
+from app.config import get_settings
 from app.extensions import db, limiter, mail
 from app.models.otp import OTPVerification
 from app.models.user import User
-from app.services import profile_media
+from app.services import google_auth, profile_media
 from app.services.security import (
     decode_token,
     hash_password,
@@ -76,11 +78,59 @@ def login():
     if not user.is_active:
         return jsonify(error="account_disabled"), 403
 
+    return _session_response(user)
+
+
+def _session_response(user: User):
     return jsonify(
         access_token=make_access_token(str(user.id), user.role),
         refresh_token=make_refresh_token(str(user.id)),
         user={"id": str(user.id), "email": user.email, "role": user.role},
     ), 200
+
+
+@auth_bp.get("/google/config")
+def google_config():
+    return jsonify(client_id=get_settings().google_client_id)
+
+
+# Failures here use 400, not 401: the web client treats 401 as an expired session.
+@auth_bp.post("/google")
+@limiter.limit("30 per hour")
+def google_login():
+    """Sign in (or sign up) with the ID token from Google's sign-in button."""
+    client_id = get_settings().google_client_id
+    if not client_id:
+        return jsonify(error="google_not_configured"), 404
+
+    data = request.get_json(silent=True) or {}
+    credential = data.get("credential")
+    if not credential or not isinstance(credential, str):
+        return jsonify(error="missing_credential"), 400
+
+    try:
+        email = google_auth.verified_email(credential, client_id)
+    except google_auth.EmailNotVerified:
+        return jsonify(error="email_not_verified"), 400
+    except google_auth.InvalidToken:
+        return jsonify(error="invalid_google_token"), 400
+    except google_auth.Unavailable:
+        return jsonify(error="google_unavailable"), 503
+
+    user = User.query.filter_by(email=email).first()
+    if user is None:
+        # No password was chosen, so store the hash of a random one nobody knows.
+        user = User(email=email, password_hash=hash_password(secrets.token_urlsafe(32)), role="user")
+        db.session.add(user)
+        try:
+            db.session.commit()
+        except IntegrityError:  # the same account was created a moment ago
+            db.session.rollback()
+            user = User.query.filter_by(email=email).one()
+
+    if not user.is_active:
+        return jsonify(error="account_disabled"), 403
+    return _session_response(user)
 
 
 @auth_bp.post("/refresh")

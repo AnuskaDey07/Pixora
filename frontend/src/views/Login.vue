@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import PasswordInput from '@/components/PasswordInput.vue'
+import GoogleSignIn from '@/components/GoogleSignIn.vue'
 import { friendlyError } from '@/composables/friendlyError'
 
 const email = ref('')
@@ -14,12 +15,15 @@ const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 
+function goOn() {
+  router.push((route.query.redirect as string) || '/dashboard')
+}
+
 async function submit() {
   localError.value = null
   try {
     await auth.login(email.value, password.value)
-    const redirect = (route.query.redirect as string) || '/dashboard'
-    router.push(redirect)
+    goOn()
   } catch {
     localError.value = auth.error ?? 'login_failed'
   }
@@ -73,6 +77,8 @@ async function submit() {
           class="w-full rounded-md bg-cta px-4 py-3 font-medium text-white hover:bg-brand-500 disabled:opacity-50"
         >{{ auth.loading ? 'Signing in…' : 'Sign in' }}</button>
       </form>
+
+      <GoogleSignIn @signed-in="goOn" />
 
       <p class="mt-4 text-center text-sm text-slate-500">
         No account?

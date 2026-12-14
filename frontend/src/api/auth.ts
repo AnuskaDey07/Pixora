@@ -39,6 +39,17 @@ export async function login(email: string, password: string): Promise<User> {
   return data.user
 }
 
+export async function googleClientId(): Promise<string> {
+  const { data } = await api.get('/auth/google/config')
+  return data.client_id
+}
+
+export async function loginWithGoogle(credential: string): Promise<User> {
+  const { data } = await api.post('/auth/google', { credential })
+  setTokens(data.access_token, data.refresh_token)
+  return data.user
+}
+
 export async function me(): Promise<User> {
   const { data } = await api.get('/auth/me')
   return data
