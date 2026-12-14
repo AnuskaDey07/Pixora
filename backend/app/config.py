@@ -62,7 +62,8 @@ class Settings(BaseSettings):
     stripe_publishable_key: str = Field(default="", alias="STRIPE_PUBLISHABLE_KEY")
     stripe_secret_key: str = Field(default="", alias="STRIPE_SECRET_KEY")
     stripe_webhook_secret: str = Field(default="", alias="STRIPE_WEBHOOK_SECRET")
-    stripe_credits_per_dollar: int = Field(default=100, alias="STRIPE_CREDITS_PER_DOLLAR")
+    # Fixed prices in rupees, as "credits:rupees" pairs.
+    credit_packs: str = Field(default="100:100,500:500,1000:1000", alias="CREDIT_PACKS")
 
     # --- Mail ---
     mail_server: str = Field(default="mailpit", alias="MAIL_SERVER")

@@ -8,6 +8,24 @@ export interface User {
   is_active?: boolean;
   credits?: number;
   created_at?: string
+  avatar_url?: string | null
+  banner_url?: string | null
+}
+
+export type ProfileImageKind = 'avatar' | 'banner'
+
+export async function uploadProfileImage(kind: ProfileImageKind, file: File): Promise<User> {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await api.post(`/auth/me/${kind}`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data
+}
+
+export async function removeProfileImage(kind: ProfileImageKind): Promise<User> {
+  const { data } = await api.delete(`/auth/me/${kind}`)
+  return data
 }
 
 export async function register(email: string, password: string): Promise<User> {

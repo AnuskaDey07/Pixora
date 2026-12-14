@@ -9,10 +9,20 @@ from app.config import get_settings
 from app.extensions import db, limiter
 from app.models.payment import Payment
 from app.models.user import User
+from app.services.packs import find_pack, get_packs
 from app.tasks.emails import send_email
 from datetime import datetime, timezone
 
 payments_bp = Blueprint("payments", __name__, url_prefix="/api/payments")
+
+@payments_bp.get("/packs")
+def list_packs():
+    """The credit packs and their fixed prices. Public, the home page shows them too."""
+    return jsonify(
+        currency="inr",
+        packs=[{"credits": p.credits, "price_inr": p.price_inr} for p in get_packs()],
+    )
+
 
 @payments_bp.post("/create-order")
 @require_auth
@@ -20,23 +30,21 @@ payments_bp = Blueprint("payments", __name__, url_prefix="/api/payments")
 def create_order(user: User):
     stripe.api_key = current_app.config["STRIPE_SECRET_KEY"]
     data = request.get_json(silent=True) or {}
-    credits = data.get("credits")
-    if not isinstance(credits, int) or isinstance(credits, bool) or credits <= 0 or credits > 10000:
+    pack = find_pack(data.get("credits"))
+    if pack is None:
         return jsonify(error="invalid_credits"), 400
 
-    rate = current_app.config["STRIPE_CREDITS_PER_DOLLAR"]
-    amount_cents = int((credits / rate) * 100)
-    if amount_cents < 50:
-        return jsonify(error="amount_too_small", min_credits=int(rate * 0.5)), 400
+    credits = pack.credits
+    amount_paise = pack.price_inr * 100
 
     app_url = get_settings().app_url.rstrip("/")
     try:
         session = stripe.checkout.Session.create(
             line_items=[{
                 "price_data": {
-                    "currency": "usd",
+                    "currency": "inr",
                     "product_data": {"name": f"{credits} Pixora Credits"},
-                    "unit_amount": amount_cents,
+                    "unit_amount": amount_paise,
                 },
                 "quantity": 1,
             }],
@@ -56,7 +64,7 @@ def create_order(user: User):
     payment = Payment(
         user_id=user.id,
         razorpay_order_id=session.id,
-        amount_paise=amount_cents,
+        amount_paise=amount_paise,
         credits_purchased=credits,
         status="created",
     )
@@ -133,7 +141,7 @@ def webhook():
                     "email": user.email,
                     "job_type": "Credit Purchase",
                     "credits": payment.credits_purchased,
-                    "amount": f"${(payment.amount_paise / 100):.2f}",
+                    "amount": f"₹{(payment.amount_paise / 100):,.2f}",
                     "timestamp": datetime.now(timezone.utc).strftime("%B %d, %Y at %H:%M UTC"),
                     "reference_id": payment.razorpay_order_id,
                     "action_url": f"{get_settings().app_url.rstrip('/')}/profile",

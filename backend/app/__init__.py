@@ -28,7 +28,6 @@ def create_app() -> Flask:
     app.config["STRIPE_PUBLISHABLE_KEY"] = settings.stripe_publishable_key
     app.config["STRIPE_SECRET_KEY"] = settings.stripe_secret_key
     app.config["STRIPE_WEBHOOK_SECRET"] = settings.stripe_webhook_secret
-    app.config["STRIPE_CREDITS_PER_DOLLAR"] = settings.stripe_credits_per_dollar
 
     # --- Mail ---
     app.config["MAIL_SERVER"] = settings.mail_server

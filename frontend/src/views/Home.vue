@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import hero from '@/assets/hero.jpg'
 import { hasToken } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
+import { DEFAULT_PACKS, fetchPacks, formatInr, type CreditPack } from '@/api/payments'
 
 const auth = useAuthStore()
 const signedIn = computed(() => hasToken())
@@ -21,11 +22,10 @@ const steps = [
   { title: '2. Pick a tool', text: 'Adjust a few settings and run it.', line: 'border-cyan-300' },
   { title: '3. Download', text: 'Compare with the original and save the result.', line: 'border-emerald-300' },
 ]
-const packs = [
-  { credits: 100, price: '$1.00' },
-  { credits: 500, price: '$5.00' },
-  { credits: 1000, price: '$10.00' },
-]
+const packs = ref<CreditPack[]>(DEFAULT_PACKS)
+onMounted(async () => {
+  try { packs.value = await fetchPacks() } catch { /* the built-in list stays */ }
+})
 </script>
 
 <template>
@@ -90,7 +90,7 @@ const packs = [
         <RouterLink v-for="p in packs" :key="p.credits" :to="packTo"
           class="rounded-2xl border border-slate-800 bg-slate-900 p-6 hover:border-brand-500">
           <span class="block font-display text-3xl">{{ p.credits }} credits</span>
-          <span class="mt-2 block text-amber-300">{{ p.price }}</span>
+          <span class="mt-2 block text-amber-300">{{ formatInr(p.price_inr) }}</span>
         </RouterLink>
       </div>
     </section>
