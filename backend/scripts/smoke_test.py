@@ -120,15 +120,13 @@ else:
 # ─────────────────────────────────────────────────────────────────────
 section("[2] Auth")
 
-# Register (may 409 if user exists — treat both as pass)
+# Accounts can only be created after proving the email address
 test_email = f"smoke-{uuid.uuid4().hex[:8]}@example.com"
 s, data = request("POST", "/api/auth/register", data={"email": test_email, "password": "password123"})
-if s == 201:
-    ok(f"register new user ({test_email})")
-elif s == 409:
-    ok("register: email already taken (expected)")
+if s == 404:
+    ok("sign-up without email verification is not available")
 else:
-    bad("register", f"status={s} body={data}")
+    bad("unverified sign-up", f"expected 404, got {s} body={data}")
 
 # Login as the known admin
 s, data = request("POST", "/api/auth/login", data={"email": EMAIL, "password": PASSWORD})

@@ -28,11 +28,6 @@ export async function removeProfileImage(kind: ProfileImageKind): Promise<User> 
   return data
 }
 
-export async function register(email: string, password: string): Promise<User> {
-  const { data } = await api.post('/auth/register', { email, password })
-  return data
-}
-
 export async function login(email: string, password: string): Promise<User> {
   const { data } = await api.post('/auth/login', { email, password })
   setTokens(data.access_token, data.refresh_token)

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import random
-import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -25,44 +24,6 @@ from app.services.security import (
 )
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
-
-
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-
-def _validate_email(email: str) -> bool:
-    return bool(EMAIL_RE.match(email))
-
-
-@auth_bp.post("/register")
-@limiter.limit("10 per hour")
-def register():
-    data = request.get_json(silent=True) or {}
-    email = (data.get("email") or "").strip().lower()
-    password = data.get("password") or ""
-
-    if not _validate_email(email):
-        return jsonify(error="invalid_email"), 400
-    if len(password) < 8:
-        return jsonify(error="password_too_short", min_length=8), 400
-
-    user = User(
-        email=email,
-        password_hash=hash_password(password),
-        role="user",
-    )
-    db.session.add(user)
-    try:
-        db.session.commit()
-    except IntegrityError:
-        db.session.rollback()
-        return jsonify(error="email_taken"), 409
-
-    return jsonify(
-        id=str(user.id),
-        email=user.email,
-        role=user.role,
-    ), 201
 
 
 @auth_bp.post("/login")

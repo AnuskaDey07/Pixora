@@ -57,24 +57,10 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function register(email: string, password: string) {
-    loading.value = true
-    error.value = null
-    try {
-      await authApi.register(email, password)
-      await login(email, password)
-    } catch (e: any) {
-      error.value = e?.response?.data?.error ?? 'register_failed'
-      throw e
-    } finally {
-      loading.value = false
-    }
-  }
-
   function logout() {
     authApi.logout()
     user.value = null
   }
 
-  return { user, loading, error, isAuthenticated, isAdmin, bootstrap, refresh, login, loginWithGoogle, register, logout }
+  return { user, loading, error, isAuthenticated, isAdmin, bootstrap, refresh, login, loginWithGoogle, logout }
 })
