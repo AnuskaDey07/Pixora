@@ -13,6 +13,7 @@ from app.api._decorators import require_auth
 from app.extensions import db, limiter, mail
 from app.models.otp import OTPVerification
 from app.models.user import User
+from app.services import profile_media
 from app.services.security import (
     decode_token,
     hash_password,
@@ -103,17 +104,69 @@ def refresh():
     return jsonify(access_token=make_access_token(str(user.id), user.role)), 200
 
 
-@auth_bp.get("/me")
-@require_auth
-def me(user: User):
-    return jsonify(
+def _profile_json(user: User) -> dict:
+    return dict(
         id=str(user.id),
         email=user.email,
         role=user.role,
         is_active=user.is_active,
         credits=user.credits,
         created_at=user.created_at.isoformat() if user.created_at else None,
+        avatar_url=profile_media.url_for(user.avatar_key),
+        banner_url=profile_media.url_for(user.banner_key),
     )
+
+
+@auth_bp.get("/me")
+@require_auth
+def me(user: User):
+    return jsonify(_profile_json(user))
+
+
+@auth_bp.post("/me/<kind>")
+@require_auth
+@limiter.limit("30 per hour")
+def set_profile_image(user: User, kind: str):
+    """Upload a new profile photo (kind=avatar) or banner (kind=banner)."""
+    if kind not in profile_media.COLUMNS:
+        return jsonify(error="not_found"), 404
+
+    file = request.files.get("file")
+    if file is None or file.filename == "":
+        return jsonify(error="no_file"), 400
+
+    data = file.read()
+    if len(data) == 0:
+        return jsonify(error="empty_file"), 400
+    if len(data) > profile_media.MAX_BYTES[kind]:
+        return jsonify(error="file_too_large", max_mb=profile_media.MAX_BYTES[kind] // (1024 * 1024)), 413
+
+    try:
+        old_key = profile_media.store(user, kind, data)
+    except profile_media.BadImage as exc:
+        return jsonify(error="invalid_image", detail=str(exc)), 415
+
+    new_key = profile_media.key_for(user, kind)
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        profile_media.discard(new_key)
+        raise
+    profile_media.discard(old_key)
+    return jsonify(_profile_json(user))
+
+
+@auth_bp.delete("/me/<kind>")
+@require_auth
+def remove_profile_image(user: User, kind: str):
+    """Remove the profile photo or banner and fall back to the default look."""
+    if kind not in profile_media.COLUMNS:
+        return jsonify(error="not_found"), 404
+    old_key = profile_media.clear(user, kind)
+    db.session.commit()
+    profile_media.discard(old_key)
+    return jsonify(_profile_json(user))
 
 
 @auth_bp.post("/change-password")

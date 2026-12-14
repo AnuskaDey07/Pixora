@@ -12,6 +12,7 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+*.patch
 
 # ── node ──
 node_modules/
@@ -64,3 +65,4 @@ core.*
 # ── Stripe CLI local auth (contains tokens — never commit) ──
 .stripe/
 stripe_setup.log
+.claude/settings.local.json

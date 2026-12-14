@@ -25,6 +25,8 @@ class User(UUIDMixin, TimestampMixin, db.Model):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     credits: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    avatar_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    banner_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     images: Mapped[list["Image"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"
