@@ -13,6 +13,15 @@ const messages: Record<string, string> = {
   invalid_google_token: "Google couldn't confirm your sign-in. Please try again.",
   email_not_verified: 'Verify your email address with Google first, then try again.',
   google_unavailable: "Can't reach Google right now. Please try again.",
+  invalid_email: 'Enter a valid email address.',
+  missing_email: 'Enter your email address.',
+  email_taken: 'That email is already registered. Sign in instead.',
+  password_too_short: 'Use at least 8 characters.',
+  invalid_input: 'Check your email, password (8+ characters) and code.',
+  invalid_or_expired_otp: 'That code is wrong or has expired. Request a new one.',
+  otp_send_failed: "We couldn't send the code. Please try again.",
+  register_failed: "We couldn't create your account. Please try again.",
+  too_many_attempts: 'Too many attempts. Please wait a while and try again.',
   'Network Error': "Can't reach the server. Check your connection and try again.",
 }
 

@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 defineProps<{
   modelValue: string
+  id?: string
   autocomplete?: string
   minlength?: number
   required?: boolean
@@ -16,6 +17,7 @@ const visible = ref(false)
 <template>
   <div class="relative">
     <input
+      :id="id"
       :value="modelValue"
       :type="visible ? 'text' : 'password'"
       :autocomplete="autocomplete"

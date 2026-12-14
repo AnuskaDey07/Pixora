@@ -21,7 +21,7 @@ export type EditorTool =
 export const useEditorStore = defineStore('editor', () => {
   const imageId = ref<string | null>(null)
   const tool = ref<EditorTool>('resize')
-  const params = ref<Record<string, unknown>>({})
+  const params = ref<Record<string, unknown>>(defaultsFor(tool.value))
   
   // We store state per tool so they don't overwrite each other
   const activeJobs = ref<Record<string, {

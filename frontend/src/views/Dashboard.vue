@@ -159,7 +159,7 @@ const recent = computed(() => imgs.value.slice(0, 8))
       <div class="relative flex flex-wrap items-end justify-between gap-6">
         <div class="min-w-0">
           <p class="text-sm text-white/75">{{ today }}</p>
-          <h1 class="mt-1 truncate font-display text-3xl font-bold sm:text-4xl">{{ greeting }}, {{ name }}</h1>
+          <h1 class="mt-1 break-words font-display text-3xl font-bold sm:text-4xl">{{ greeting }}, {{ name }}</h1>
           <p class="mt-2 max-w-md text-sm text-white/80">
             <template v-if="hasActive">Your images are being worked on right now. This page updates itself.</template>
             <template v-else>Pick up where you left off, or start something new.</template>

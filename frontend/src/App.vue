@@ -54,7 +54,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex min-h-screen bg-surface-950 font-sans text-slate-100">
+  <div class="flex min-h-screen flex-col lg:flex-row bg-surface-950 font-sans text-slate-100">
     <Nav v-if="sidebar" />
     <main class="flex-1 overflow-x-hidden" :class="sidebar ? '' : 'w-full'">
       <RouterView />

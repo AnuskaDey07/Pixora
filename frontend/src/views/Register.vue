@@ -5,6 +5,8 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { notify } from '@/composables/useToast'
 import OtpInput from '@/components/OtpInput.vue'
+import PasswordInput from '@/components/PasswordInput.vue'
+import { friendlyError } from '@/composables/friendlyError'
 import GoogleSignIn from '@/components/GoogleSignIn.vue'
 
 const email = ref('')
@@ -26,12 +28,12 @@ async function handleInitialSubmit() {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email.value })
     })
-    const data = await res.json()
-    if (!res.ok) { localError.value = data.error || 'Failed to send OTP'; return }
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) { localError.value = res.status === 429 ? 'too_many_attempts' : data.error?.startsWith('email_failed') ? 'otp_send_failed' : data.error || 'otp_send_failed'; return }
     showOtpModal.value = true
     notify(`We sent a 6-digit code to ${email.value}`, { kind: 'success' })
   } catch (err) {
-    localError.value = 'Network error. Try again.'
+    localError.value = 'Network Error'
   } finally { isSendingOtp.value = false }
 }
 
@@ -43,9 +45,9 @@ async function handleVerifyOtp() {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email.value, password: password.value, otp: otpCode.value })
     })
-    const data = await res.json()
+    const data = await res.json().catch(() => ({}))
     if (!res.ok) {
-      localError.value = data.error === "email_taken" ? "Email already registered." : data.error || 'Invalid OTP'
+      localError.value = res.status === 429 ? 'too_many_attempts' : data.error || 'register_failed'
       isVerifying.value = false; return
     }
     successMessage.value = "Email verified! Account created successfully."
@@ -54,7 +56,7 @@ async function handleVerifyOtp() {
       catch { router.push('/login') }
     }, 2500)
   } catch (err) {
-    localError.value = 'Registration failed'; isVerifying.value = false
+    localError.value = 'register_failed'; isVerifying.value = false
   }
 }
 
@@ -71,11 +73,11 @@ async function resendOtp() {
       notify('A new OTP has been sent to your email.', { kind: 'success' })
       otpCode.value = ''
     } else {
-      const d = await res.json()
-      localError.value = d.error
+      const d = await res.json().catch(() => ({}))
+      localError.value = res.status === 429 ? 'too_many_attempts' : 'otp_send_failed'
     }
   } catch {
-    localError.value = 'Failed to resend'
+    localError.value = 'otp_send_failed'
   }
 }
 
@@ -96,15 +98,16 @@ function cancelOtp() { showOtpModal.value = false; otpCode.value = ''; localErro
         <p class="mt-1 text-sm text-slate-400">Create your account</p>
         <form @submit.prevent="handleInitialSubmit" class="mt-6 space-y-4">
           <div>
-            <label class="block text-xs uppercase tracking-wide text-slate-400">Email</label>
-            <input v-model="email" type="email" required class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
+            <label for="register-email" class="block text-xs uppercase tracking-wide text-slate-400">Email</label>
+            <input id="register-email" v-model="email" type="email" autocomplete="email" required class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
           </div>
           <div>
-            <label class="block text-xs uppercase tracking-wide text-slate-400">Password</label>
-            <input v-model="password" type="password" required minlength="8" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
+            <label for="register-password" class="block text-xs uppercase tracking-wide text-slate-400">Password</label>
+            <PasswordInput id="register-password" v-model="password" required :minlength="8" autocomplete="new-password"
+              input-class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
             <p class="mt-1 text-xs text-slate-500">At least 8 characters</p>
           </div>
-          <div v-if="localError" class="rounded-md bg-rose-500/10 px-3 py-2 text-sm text-rose-300">{{ localError }}</div>
+          <div v-if="localError" class="rounded-md bg-rose-500/10 px-3 py-2 text-sm text-rose-300">{{ friendlyError(localError) }}</div>
           <button type="submit" :disabled="isSendingOtp || auth.loading" class="w-full rounded-md bg-cta px-4 py-3 font-medium text-white hover:bg-brand-500 disabled:opacity-50">
             {{ isSendingOtp ? 'Sending code…' : 'Create account' }}
           </button>
@@ -119,7 +122,7 @@ function cancelOtp() { showOtpModal.value = false; otpCode.value = ''; localErro
       <h2 class="text-center text-2xl font-bold text-white">Verify your email</h2>
       <p class="mt-2 text-center text-sm text-slate-400">Enter the 6-digit code sent to <br/> <span class="font-medium text-brand-400">{{ email }}</span></p>
       <div class="mt-8"><OtpInput v-model="otpCode" @complete="handleVerifyOtp" /></div>
-      <div v-if="localError" class="mt-4 rounded-md bg-rose-500/10 px-3 py-2 text-center text-sm text-rose-300">{{ localError }}</div>
+      <div v-if="localError" class="mt-4 rounded-md bg-rose-500/10 px-3 py-2 text-center text-sm text-rose-300">{{ friendlyError(localError) }}</div>
       <div v-if="successMessage" class="mt-4 rounded-md bg-green-500/10 px-3 py-2 text-center text-sm text-green-300">{{ successMessage }}</div>
       <button v-if="!successMessage" @click="handleVerifyOtp" :disabled="isVerifying || otpCode.length !== 6" class="mt-6 w-full rounded-md bg-brand-600 px-4 py-3 font-medium text-white hover:bg-brand-500 disabled:opacity-50">
         {{ isVerifying ? 'Verifying…' : 'Verify Email' }}
