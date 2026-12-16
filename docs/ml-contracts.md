@@ -83,9 +83,12 @@ Returns: MLResult.output = RGB PIL.Image.
 
 Params:
 - prompt (str, required)
-- control_strength (float, default 1.0)
+- control_strength (float, default 1.0, 0 to 2)
+- steps (int, default 25, 1 to 50), guidance (float, default 7.5, 1 to 20)
+- seed (int, default -1 = random), negative_prompt (str)
+- invert (bool): detected from sketch brightness when omitted
 
-Returns: MLResult.output = RGB PIL.Image.
+Returns: MLResult.output = RGB PIL.Image, same aspect ratio as the sketch, longest side at most 768 px. Needs a GPU.
 
 ---
 

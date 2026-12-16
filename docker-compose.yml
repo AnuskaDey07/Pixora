@@ -168,8 +168,12 @@ services:
   worker-gpu:
     <<: [*common-env,  *backend-build-ml-cuda]
     container_name: pixora-worker-gpu
+    environment:
+      HF_HOME: /home/appuser/.cache/huggingface
+      TORCH_HOME: /home/appuser/.cache/torch
     volumes:
       - ./backend:/app:cached
+      - ml_cache:/home/appuser/.cache   # keep downloaded models across restarts
     profiles: ["gpu"]
     command: sh -c "python scripts/wait_for_db.py && exec celery -A app.tasks.celery_app.celery_app worker -Q gpu -c 1 --loglevel=INFO -n gpu@%h"
     depends_on:

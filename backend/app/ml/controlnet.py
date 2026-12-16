@@ -92,7 +92,8 @@ def controlnet_scribble(image: Image.Image, params: dict) -> MLResult:
         if not prompt:
             return MLResult(ok=False, error="prompt cannot be empty")
         try:
-            strength = float(params.get("control_strength", 1.0))
+            raw = params.get("control_strength")
+            strength = 1.0 if raw in (None, "") else float(raw)  # a cleared form field sends ""
             steps = int(params.get("steps", 25))
             guidance = float(params.get("guidance", 7.5))
             seed = int(params.get("seed", -1))

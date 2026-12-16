@@ -89,6 +89,7 @@ export const useEditorStore = defineStore('editor', () => {
       case 'convert': return { format: 'PNG' }
       case 'detect_objects': return { confidence_threshold: 0.15 }
       case 'generate': return { prompt: '', width: 512, height: 512 }
+      case 'controlnet': return { prompt: '', control_strength: 1 }
       case 'dehaze': return { size: 'B', dataset: 'OTS' }
       default: return {}
     }
