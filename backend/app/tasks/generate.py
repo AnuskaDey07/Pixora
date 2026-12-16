@@ -76,4 +76,6 @@ def inpaint_task(self, job_id: str) -> str:
 
 @shared_task(name="app.tasks.generate.controlnet_task", bind=True, max_retries=1)
 def controlnet_task(self, job_id: str) -> str:
-    return _run_generate(ml.controlnet_scribble, job_id, needs_image=True)
+    from app.ml.controlnet import controlnet_scribble  # lazy: torch exists only in ML images
+
+    return _run_generate(controlnet_scribble, job_id, needs_image=True)

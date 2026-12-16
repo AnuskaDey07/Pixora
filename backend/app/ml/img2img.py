@@ -21,6 +21,8 @@ _quantized = None
 def _load():
     global _pipe, _quantized
     if _pipe is None:
+        from app.ml._gpu import free_others
+        free_others(__name__)  # only one big model in VRAM at a time
         from diffusers import Flux2KleinPipeline
         
         if not torch.cuda.is_available():
