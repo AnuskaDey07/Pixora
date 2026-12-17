@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useImagesStore } from '@/stores/images'
 import { useEditorStore, type EditorTool } from '@/stores/editor'
 import MaskPainter from '@/components/MaskPainter.vue'
+import FullScreenEditor from '@/components/FullScreenEditor.vue'
+import { useFullScreenStore } from '@/stores/fullscreen'
+import { getImage, type ImageRecord } from '@/api/images'
 
 interface DetectedObject {
   label: string
@@ -20,24 +23,14 @@ interface ObjectResult {
 const route = useRoute()
 const images = useImagesStore()
 const editor = useEditorStore()
+const fullScreen = useFullScreenStore()
 
 // --- Editor State ---
-const isFullScreen = ref(false)
-const zoomLevel = ref(1)
 const view = ref<'result' | 'original'>('result')
 const strip = ref<HTMLElement | null>(null)
 
 function scrollStrip(dir: number) {
   strip.value?.scrollBy({ left: dir * 320, behavior: 'smooth' })
-}
-
-watch(isFullScreen, (val) => {
-  if (!val) zoomLevel.value = 1
-})
-
-function handleZoom(e: Event) {
-  const target = e.target as HTMLInputElement
-  zoomLevel.value = parseInt(target.value) / 100
 }
 
 interface ToolInfo { id: EditorTool; label: string; hint: string }
@@ -76,8 +69,21 @@ const groups: ToolGroup[] = [
 const allTools = groups.flatMap((g) => g.tools)
 const toolInfo = computed(() => allTools.find((t) => t.id === editor.tool) ?? allTools[0])
 
+// The list only carries thumbnails, so fetch the full picture for the one being edited.
+const detail = ref<ImageRecord | null>(null)
+watch(() => editor.imageId, async (id) => {
+  if (!id) return
+  try {
+    const record = await getImage(id)
+    if (editor.imageId === id) detail.value = record
+  } catch (e) {
+    console.error('Could not load the image', e)
+  }
+}, { immediate: true })
+
+const fullImage = computed(() => (detail.value && detail.value.id === editor.imageId ? detail.value : null))
 const currentImage = computed(() =>
-  editor.imageId ? images.items.find((i) => i.id === editor.imageId) : null,
+  editor.imageId ? images.items.find((i) => i.id === editor.imageId) ?? fullImage.value : null,
 )
 
 const hasImage = computed(() => !!editor.imageId)
@@ -86,7 +92,9 @@ const needsPrompt = computed(
   () => editor.tool === 'controlnet' && !String(editor.params.prompt ?? '').trim(),
 )
 const needsMask = computed(() => editor.tool === 'inpaint' && !editor.strokes.length)
-const originalUrl = computed(() => currentImage.value?.original_url || currentImage.value?.thumb_url || undefined)
+const originalUrl = computed(
+  () => fullImage.value?.original_url || currentImage.value?.original_url || currentImage.value?.thumb_url || undefined,
+)
 
 const detectionMeta = computed<ObjectResult | null>(() => {
   const meta = editor.currentState.resultMeta
@@ -96,7 +104,7 @@ const detectionMeta = computed<ObjectResult | null>(() => {
 
 const fullScreenUrl = computed(() => {
   if (editor.currentState.resultUrl) return editor.currentState.resultUrl
-  if (detectionMeta.value) return currentImage.value?.original_url || currentImage.value?.thumb_url
+  if (detectionMeta.value) return originalUrl.value ?? null
   return null
 })
 
@@ -154,6 +162,19 @@ watch(() => route.query.tool, applyToolFromQuery)
 async function run() {
   await editor.run()
 }
+
+function openFullScreen() {
+  const { resultUrl, job } = editor.currentState
+  const result = resultUrl && job ? { url: resultUrl, jobId: job.id, label: toolInfo.value.label } : null
+  fullScreen.open({
+    imageId: editor.imageId,
+    originalUrl: originalUrl.value ?? null,
+    result,
+    showResult: activeTab.value === 'result' && !!result,
+  })
+}
+
+onBeforeUnmount(() => { fullScreen.isOpen = false })
 
 const activeTab = computed<'original' | 'result'>(() =>
   view.value === 'original' || !hasOutput.value ? 'original' : 'result',
@@ -261,7 +282,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
               class="rounded-full border border-white/10 px-4 py-1.5 text-sm text-slate-200 hover:bg-white/10 disabled:opacity-60">
               {{ editor.currentState.saved ? 'Saved to library' : editor.currentState.saving ? 'Saving…' : 'Save to library' }}
             </button>
-            <button v-if="activeUrl" @click="isFullScreen = true"
+            <button v-if="activeUrl" @click="openFullScreen"
               class="rounded-full border border-white/10 px-4 py-1.5 text-sm text-slate-200 hover:bg-white/10">Full screen</button>
           </div>
         </div>
@@ -269,11 +290,11 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
         <div class="relative flex min-h-[420px] items-center justify-center overflow-hidden rounded-3xl border border-white/10 bg-surface-950 p-4 lg:min-h-[560px]"
           style="background-image: radial-gradient(rgba(255,255,255,0.07) 1px, transparent 1px); background-size: 22px 22px">
           <img v-if="showingResult" :src="editor.currentState.resultUrl!"
-            class="max-h-[700px] max-w-full cursor-pointer rounded-xl object-contain" @click="isFullScreen = true" />
+            class="max-h-[700px] max-w-full cursor-pointer rounded-xl object-contain" @click="openFullScreen" />
 
           <div v-else-if="detectionMeta && currentImage && view === 'result'" class="relative inline-block max-h-[700px]">
             <img :src="originalUrl" class="block max-h-[700px] w-auto max-w-full cursor-pointer rounded-xl object-contain"
-              @click="isFullScreen = true" />
+              @click="openFullScreen" />
             <svg class="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100"
               preserveAspectRatio="none">
               <rect v-for="(obj, i) in detectionMeta.objects" :key="i"
@@ -541,7 +562,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
             <div class="mt-4 flex gap-2">
               <button v-if="fullScreenUrl" @click="downloadResult"
                 class="flex-1 rounded-xl bg-white/10 py-2 text-sm font-medium text-white hover:bg-white/20 transition">Download</button>
-              <button v-if="fullScreenUrl" @click="view = 'result'; isFullScreen = true"
+              <button v-if="fullScreenUrl" @click="view = 'result'; openFullScreen()"
                 class="flex-1 rounded-xl border border-white/15 py-2 text-sm text-slate-200 hover:bg-white/10 transition">View</button>
             </div>
           </div>
@@ -551,67 +572,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
     </div>
   </div>
 
-  <!-- Full Screen Modal (unchanged) -->
-  <div v-if="isFullScreen && activeUrl" class="fixed inset-0 z-50 flex flex-col bg-surface-950/95 backdrop-blur-md">
-    <div class="flex items-center justify-between px-6 py-4">
-      <div class="flex items-center gap-2 text-slate-300">
-        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-          <circle cx="8.5" cy="8.5" r="1.5"></circle>
-          <polyline points="21 15 16 10 5 21"></polyline>
-        </svg>
-        <span class="font-medium text-sm tracking-wide">Image Viewer</span>
-      </div>
-      <div class="flex items-center bg-slate-900 border border-slate-800 rounded-lg shadow-lg h-10">
-        <div class="flex items-center gap-3 px-4 h-full border-r border-slate-800">
-          <button @click="zoomLevel = Math.max(0.5, zoomLevel - 0.25)" class="text-slate-400 hover:text-white transition">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-          </button>
-          <input type="range" min="50" max="300" :value="zoomLevel * 100" @input="handleZoom"
-            class="w-24 accent-brand-500 cursor-pointer h-1 rounded-full bg-slate-700 appearance-none" />
-          <button @click="zoomLevel = Math.min(3, zoomLevel + 0.25)" class="text-slate-400 hover:text-white transition">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-          </button>
-          <span class="text-xs font-mono text-slate-400 w-10 text-right">{{ Math.round(zoomLevel * 100) }}%</span>
-        </div>
-        <div class="flex items-center px-2 h-full gap-1">
-          <button @click="downloadActive"
-            class="flex items-center justify-center w-8 h-8 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white transition"
-            title="Download Image">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-          </button>
-          <button @click="isFullScreen = false"
-            class="flex items-center justify-center w-8 h-8 rounded-md hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition"
-            title="Close">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
-      </div>
-    </div>
-    <div class="flex-1 overflow-hidden relative flex items-center justify-center cursor-grab active:cursor-grabbing p-8 pb-16"
-      @click="isFullScreen = false">
-      <img :src="activeUrl!"
-        class="max-h-full max-w-full object-contain transition-transform duration-75 ease-out rounded-sm"
-        :style="{ transform: `scale(${zoomLevel})` }" @click.stop />
-    </div>
-  </div>
+  <FullScreenEditor v-if="fullScreen.isOpen" />
 </template>
 
 <style scoped>
