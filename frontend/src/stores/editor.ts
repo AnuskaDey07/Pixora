@@ -5,6 +5,7 @@ import { useImagesStore } from './images'
 import type { Job } from '@/api/jobs'
 import * as jobsApi from '@/api/jobs'
 import router from '@/router'
+import { maskDataUrl, type Stroke } from '@/composables/maskStrokes'
 import { notify } from '@/composables/useToast'
 import { askNotifyPermission, notifyWhenAway } from '@/composables/useDesktopNotify'
 
@@ -23,6 +24,17 @@ export const useEditorStore = defineStore('editor', () => {
   const tool = ref<EditorTool>('resize')
   const params = ref<Record<string, unknown>>(defaultsFor(tool.value))
   
+  // Area painted for Erase or replace. The job receives it as params.mask.
+  const strokes = ref<Stroke[]>([])
+  const maskSize = ref<[number, number]>([0, 0])
+  const brushSize = ref(40)
+
+  function setStrokes(next: Stroke[]) {
+    strokes.value = next
+    if (next.length) params.value.mask = maskDataUrl(next, ...maskSize.value)
+    else delete params.value.mask
+  }
+
   // We store state per tool so they don't overwrite each other
   const activeJobs = ref<Record<string, {
     job: Job | null
@@ -52,6 +64,7 @@ export const useEditorStore = defineStore('editor', () => {
   function setImage(id: string | null) {
     if (imageId.value === id) return // same image: keep results
     imageId.value = id
+    setStrokes([])
     activeJobs.value = {} // Clear all results when changing image
   }
 
@@ -73,6 +86,7 @@ export const useEditorStore = defineStore('editor', () => {
     tool.value = t
     _initTool(t)
     params.value = defaultsFor(t)
+    strokes.value = []
   }
 
   function cancel(t: EditorTool) {
@@ -191,6 +205,7 @@ export const useEditorStore = defineStore('editor', () => {
 
   return {
     imageId, tool, params, activeJobs,
+    strokes, maskSize, brushSize, setStrokes,
     currentState, isRunning, runningCount,
     setImage, setTool, cancel, run, showResult, saveResult
   }

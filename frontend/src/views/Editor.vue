@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useImagesStore } from '@/stores/images'
 import { useEditorStore, type EditorTool } from '@/stores/editor'
+import MaskPainter from '@/components/MaskPainter.vue'
 
 interface DetectedObject {
   label: string
@@ -55,7 +56,7 @@ const groups: ToolGroup[] = [
     name: 'Edit', dot: 'bg-violet-400',
     tools: [
       { id: 'prompt_blur', label: 'Prompt blur', hint: 'Blur specific regions based on a text prompt.' },
-      { id: 'inpaint', label: 'Erase or replace', hint: 'Remove or replace part of the image with a prompt.' },
+      { id: 'inpaint', label: 'Erase or replace', hint: 'Paint over an area, then erase it or describe what goes there.' },
       { id: 'remove_bg', label: 'Remove background', hint: 'Cut out the subject in one click.' },
       { id: 'dehaze', label: 'Dehaze', hint: 'Clear fog and haze from a photo.' },
       { id: 'resize', label: 'Resize', hint: 'Set exact pixel dimensions.' },
@@ -84,6 +85,7 @@ const hasImage = computed(() => !!editor.imageId)
 const needsPrompt = computed(
   () => editor.tool === 'controlnet' && !String(editor.params.prompt ?? '').trim(),
 )
+const needsMask = computed(() => editor.tool === 'inpaint' && !editor.strokes.length)
 const originalUrl = computed(() => currentImage.value?.original_url || currentImage.value?.thumb_url || undefined)
 
 const detectionMeta = computed<ObjectResult | null>(() => {
@@ -289,6 +291,8 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
             <img v-if="originalUrl" :src="originalUrl" class="max-h-[700px] w-auto max-w-full rounded-xl object-contain shadow-2xl" />
           </div>
 
+          <MaskPainter v-else-if="editor.tool === 'inpaint' && originalUrl" :key="editor.imageId ?? ''" :src="originalUrl" />
+
           <img v-else-if="originalUrl" :src="originalUrl" class="max-h-[700px] max-w-full rounded-xl object-contain"
             :class="editor.currentState.busy ? 'opacity-40' : ''" />
 
@@ -393,8 +397,8 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
                   v-model.number="editor.params.confidence_threshold as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
             </template>
             <template v-else-if="['generate', 'img2img', 'inpaint', 'controlnet'].includes(editor.tool)">
-              <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Describe it</span>
-                <textarea v-model="editor.params.prompt as string" rows="5" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition"></textarea></label>
+              <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">{{ editor.tool === 'inpaint' ? 'What goes there' : 'Describe it' }}</span>
+                <textarea v-model="editor.params.prompt as string" rows="5" :placeholder="editor.tool === 'inpaint' ? 'Leave empty to erase' : ''" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition"></textarea></label>
               <template v-if="editor.tool === 'generate'">
                 <label class="text-sm"><span class="mb-1 block text-slate-400">Width</span>
                   <input type="number" v-model.number="editor.params.width as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" /></label>
@@ -405,6 +409,19 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
                 <span class="mb-1 block text-slate-400">Strength (0 to 1)</span>
                 <input type="number" step="0.05" min="0" max="1" v-model.number="editor.params.strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
               </label>
+              <div v-if="editor.tool === 'inpaint'" class="col-span-2 space-y-3 text-sm">
+                <label class="block">
+                  <span class="mb-1 block text-slate-400">Brush size</span>
+                  <input type="range" min="10" max="120" v-model.number="editor.brushSize" class="w-full accent-brand-500" />
+                </label>
+                <div class="grid grid-cols-2 gap-3">
+                  <button type="button" :disabled="!editor.strokes.length" @click="editor.setStrokes(editor.strokes.slice(0, -1))"
+                    class="rounded-xl border border-white/15 py-2 text-slate-200 hover:bg-white/10 disabled:opacity-40">Undo</button>
+                  <button type="button" :disabled="!editor.strokes.length" @click="editor.setStrokes([])"
+                    class="rounded-xl border border-white/15 py-2 text-slate-200 hover:bg-white/10 disabled:opacity-40">Clear</button>
+                </div>
+                <p class="text-xs text-slate-500">Paint on the Original view. Cover the whole object, including its shadow.</p>
+              </div>
               <p v-if="editor.tool === 'controlnet'" class="col-span-2 text-xs text-slate-500">
                 Pick a line drawing from your images (clear lines on a plain background), then describe the picture you want. Run it again for a different version.
               </p>
@@ -431,7 +448,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
             </template>
           </div>
 
-          <button v-if="!editor.currentState.busy" @click="run" :disabled="(!hasImage && editor.tool !== 'generate') || needsPrompt"
+          <button v-if="!editor.currentState.busy" @click="run" :disabled="(!hasImage && editor.tool !== 'generate') || needsPrompt || needsMask"
             class="mt-4 h-12 w-full rounded-2xl bg-cta text-sm font-semibold text-white shadow-glow-md transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none">
             Run {{ toolInfo.label.toLowerCase() }}
           </button>
@@ -442,6 +459,9 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
 
           <p v-if="needsPrompt && !editor.currentState.busy" class="mt-2 text-center text-xs text-slate-500">
             Add a description to run.
+          </p>
+          <p v-if="needsMask && hasImage && !editor.currentState.busy" class="mt-2 text-center text-xs text-slate-500">
+            Paint over the area to change.
           </p>
 
           <div v-if="editor.currentState.error"

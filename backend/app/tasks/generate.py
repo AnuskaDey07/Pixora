@@ -6,7 +6,6 @@ import io
 from celery import shared_task
 from PIL import Image
 
-from app.ml import _stub as ml
 from app.models.image import Image as ImageModel
 from app.models.job import Job
 from app.services import jobs, storage
@@ -71,7 +70,9 @@ def img2img_task(self, job_id: str) -> str:
 
 @shared_task(name="app.tasks.generate.inpaint_task", bind=True, max_retries=1)
 def inpaint_task(self, job_id: str) -> str:
-    return _run_generate(ml.inpaint, job_id, needs_image=True)
+    from app.ml.inpaint import inpaint  # lazy: torch exists only in ML images
+
+    return _run_generate(inpaint, job_id, needs_image=True)
 
 
 @shared_task(name="app.tasks.generate.controlnet_task", bind=True, max_retries=1)
