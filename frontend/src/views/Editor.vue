@@ -48,7 +48,7 @@ const groups: ToolGroup[] = [
     tools: [
       { id: 'generate', label: 'Text to image', hint: 'Create a brand new image from a description.' },
       { id: 'img2img', label: 'Restyle', hint: 'Transform your image using a prompt.' },
-      { id: 'controlnet', label: 'Sketch guided', hint: 'Generate while keeping the structure of your sketch.' },
+      { id: 'controlnet', label: 'Sketch guided', hint: 'Turn a drawing into a finished picture with the same pose and layout.' },
     ],
   },
   {
@@ -80,6 +80,10 @@ const currentImage = computed(() =>
 )
 
 const hasImage = computed(() => !!editor.imageId)
+// Sketch guided fails on the server without a description, so don't let it start.
+const needsPrompt = computed(
+  () => editor.tool === 'controlnet' && !String(editor.params.prompt ?? '').trim(),
+)
 const originalUrl = computed(() => currentImage.value?.original_url || currentImage.value?.thumb_url || undefined)
 
 const detectionMeta = computed<ObjectResult | null>(() => {
@@ -401,10 +405,9 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
                 <span class="mb-1 block text-slate-400">Strength (0 to 1)</span>
                 <input type="number" step="0.05" min="0" max="1" v-model.number="editor.params.strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
               </label>
-              <label v-if="editor.tool === 'controlnet'" class="col-span-2 text-sm">
-                <span class="mb-1 block text-slate-400">Control strength</span>
-                <input type="number" step="0.1" v-model.number="editor.params.control_strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
-              </label>
+              <p v-if="editor.tool === 'controlnet'" class="col-span-2 text-xs text-slate-500">
+                Pick a line drawing from your images (clear lines on a plain background), then describe the picture you want. Run it again for a different version.
+              </p>
             </template>
             <template v-else-if="editor.tool === 'dehaze'">
               <label class="col-span-2 text-sm"><span class="mb-1 block text-slate-400">Scene</span>
@@ -428,7 +431,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
             </template>
           </div>
 
-          <button v-if="!editor.currentState.busy" @click="run" :disabled="!hasImage && editor.tool !== 'generate'"
+          <button v-if="!editor.currentState.busy" @click="run" :disabled="(!hasImage && editor.tool !== 'generate') || needsPrompt"
             class="mt-4 h-12 w-full rounded-2xl bg-cta text-sm font-semibold text-white shadow-glow-md transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none">
             Run {{ toolInfo.label.toLowerCase() }}
           </button>
@@ -436,6 +439,10 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
             class="mt-4 h-12 w-full rounded-2xl border border-rose-400/40 bg-rose-500/10 text-sm font-semibold text-rose-300 transition hover:bg-rose-500/20">
             Cancel
           </button>
+
+          <p v-if="needsPrompt && !editor.currentState.busy" class="mt-2 text-center text-xs text-slate-500">
+            Add a description to run.
+          </p>
 
           <div v-if="editor.currentState.error"
             class="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">

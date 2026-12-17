@@ -79,13 +79,15 @@ Returns: MLResult.output = RGB PIL.Image.
 
 ---
 
-### controlnet_scribble(image, params)
+### sketch_to_image(image, params)
+
+Sketch guided (job type `controlnet`), using FLUX.2 klein 4B.
 
 Params:
 - prompt (str, required)
-- control_strength (float, default 1.0)
+- seed (int, default -1 = random)
 
-Returns: MLResult.output = RGB PIL.Image.
+Returns: MLResult.output = RGB PIL.Image, same aspect ratio as the sketch, longest side about 1536 px (1024 if the GPU runs out of memory). Needs a GPU.
 
 ---
 
