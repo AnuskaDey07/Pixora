@@ -48,7 +48,7 @@ const groups: ToolGroup[] = [
     tools: [
       { id: 'generate', label: 'Text to image', hint: 'Create a brand new image from a description.' },
       { id: 'img2img', label: 'Restyle', hint: 'Transform your image using a prompt.' },
-      { id: 'controlnet', label: 'Sketch guided', hint: 'Turn a line drawing into a picture that follows its lines.' },
+      { id: 'controlnet', label: 'Sketch guided', hint: 'Turn a drawing into a finished picture with the same pose and layout.' },
     ],
   },
   {
@@ -405,12 +405,8 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
                 <span class="mb-1 block text-slate-400">Strength (0 to 1)</span>
                 <input type="number" step="0.05" min="0" max="1" v-model.number="editor.params.strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
               </label>
-              <label v-if="editor.tool === 'controlnet'" class="col-span-2 text-sm">
-                <span class="mb-1 block text-slate-400">Control strength (0 to 2)</span>
-                <input type="number" step="0.1" min="0" max="2" v-model.number="editor.params.control_strength as number" class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition" />
-              </label>
               <p v-if="editor.tool === 'controlnet'" class="col-span-2 text-xs text-slate-500">
-                Pick a line drawing from your images (clear lines on a plain background), then describe the picture you want. Higher strength follows the lines more closely.
+                Pick a line drawing from your images (clear lines on a plain background), then describe the picture you want. Run it again for a different version.
               </p>
             </template>
             <template v-else-if="editor.tool === 'dehaze'">
