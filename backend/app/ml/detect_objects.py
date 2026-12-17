@@ -28,7 +28,7 @@ def _load_models():
         dtype = torch.float16 if _device == "cuda" else torch.float32
         
         log.info("Loading Qwen2.5-VL...")
-        vlm_id = "Qwen/Qwen2.5-VL-2B-Instruct"
+        vlm_id = "Qwen/Qwen2.5-VL-3B-Instruct"
         _vlm_processor = AutoProcessor.from_pretrained(vlm_id)
         
         if _device == "cuda":

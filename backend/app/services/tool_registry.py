@@ -12,6 +12,7 @@ TOOLS: dict[str, dict[str, Any]] = {
         "params": {
             "width": {"type": "int", "min": 16, "max": 4096},
             "height": {"type": "int", "min": 16, "max": 4096},
+            "scale": {"type": "float", "min": 0.05, "max": 8},
             "format": {"enum": FORMATS},
         },
         "required": ["width", "height"],
@@ -109,6 +110,8 @@ def validate_params(tool: str, params: dict | None, image=None) -> tuple[dict, s
         out["size"] = DEHAZE_SIZE.get(out.get("dataset"), "B")
 
     missing = [k for k in spec.get("required", []) if not out.get(k)]
+    if out.get("scale"):
+        missing = []
     if missing:
         return out, "missing: " + ", ".join(missing)
     return out, None

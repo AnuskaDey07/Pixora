@@ -49,6 +49,28 @@ def _llm_plan(text, image, history):
 
 
 # ---------- regex planner (fallback) ----------
+def _scale_from_text(text: str) -> float | None:
+    """'by 50%', '2x', 'twice', 'half' -> scale factor."""
+    t = text.lower()
+    down = re.search(r"reduce|shrink|smaller|decrease", t)
+    pct = re.search(r"(\d+(?:\.\d+)?)\s*(%|percent)", t)
+    if pct:
+        v = float(pct[1]) / 100
+        if re.search(r"(reduce|shrink|decrease)\D{0,20}by|smaller", t):
+            return 1 - v if v < 1 else None
+        if re.search(r"(increase|enlarge)\D{0,20}by|bigger|larger", t):
+            return 1 + v
+        return v or None
+    times = re.search(r"(\d+(?:\.\d+)?)\s*(x|times)\b", t)
+    if times and float(times[1]) > 0:
+        return 1 / float(times[1]) if down else float(times[1])
+    if re.search(r"\b(twice|double)\b", t):
+        return 0.5 if down else 2.0
+    if re.search(r"\bhalf\b|\bhalve\b", t):
+        return 0.5
+    return None
+
+
 def _clause(c: str) -> list[dict]:
     c = c.lower().strip()
     if re.search(r"(remove|erase|delete|cut ?out).{0,20}(background|bg)|remove[- ]?bg|transparent", c):
@@ -62,6 +84,8 @@ def _clause(c: str) -> list[dict]:
         elif re.search(r"real|natural", c):
             p["dataset"] = "ohaze"
         return [{"tool": "dehaze", "params": p}]
+    if _scale_from_text(c) and re.search(r"scale|size|shrink|enlarge|big|small|large|halve", c):
+        return [{"tool": "resize", "params": {}}]
     m = re.search(r"\b(png|jpe?g|webp)\b", c)
     if m and re.search(r"convert|export|save as|format|change .{0,10}to", c):
         return [{"tool": "convert", "params": {"format": m[1].upper().replace("JPG", "JPEG")}}]
@@ -119,7 +143,12 @@ def _finalize(data: dict, image, text: str) -> dict:
             return {"reply": f"'{tool}' needs the GPU worker, which isn't enabled here.", "steps": []}
         if reg.needs_image(tool) and image is None:
             return {"reply": "Upload an image first.", "steps": []}
-        params, err = reg.validate_params(tool, _grounded(s.get("params"), text), image)
+        raw = _grounded(s.get("params"), text)
+        scale = _scale_from_text(text) if tool == "resize" else None
+        if scale:
+            raw = {k: v for k, v in raw.items() if k == "format"}
+            raw["scale"] = scale
+        params, err = reg.validate_params(tool, raw, image)
         if err:
             return {"reply": f"For {tool} I still need: {err.removeprefix('missing: ')}. "
                              "For example: 'resize to 512' or '800x600'.", "steps": []}

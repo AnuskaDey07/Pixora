@@ -11,12 +11,18 @@ from app.models.image import Image as ImageModel
 from app.models.job import Job
 from app.services import jobs, storage
 
-# Real models
-from app.ml.detect_objects import detect_objects as real_detect_objects
-from app.ml.detect_nsfw import detect_nsfw as real_detect_nsfw
-from app.ml.remove_bg import remove_background as real_remove_bg
-from app.ml.detect_ai import detect_ai as real_detect_ai
-from app.ml.dehaze import dehaze as real_dehaze
+# Real models (loaded on first use)
+def _lazy(module, name):
+    def run(img, params):
+        from importlib import import_module
+        return getattr(import_module(module), name)(img, params)
+    return run
+
+real_detect_objects = _lazy("app.ml.detect_objects", "detect_objects")
+real_detect_nsfw = _lazy("app.ml.detect_nsfw", "detect_nsfw")
+real_remove_bg = _lazy("app.ml.remove_bg", "remove_background")
+real_detect_ai = _lazy("app.ml.detect_ai", "detect_ai")
+real_dehaze = _lazy("app.ml.dehaze", "dehaze")
 
 # Stubs (only for models not yet delivered)
 

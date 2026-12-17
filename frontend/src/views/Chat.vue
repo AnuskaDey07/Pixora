@@ -5,6 +5,7 @@ import { useChatStore } from '@/stores/chat'
 const chat = useChatStore()
 const input = ref('')
 const chatContainer = ref<HTMLElement | null>(null)
+const file = ref<File | null>(null)
 
 onMounted(() => {
   chat.fetchSessions()
@@ -23,11 +24,19 @@ watch(() => chat.messages.length, () => {
   })
 })
 
+function pickFile(e: Event) {
+  const el = e.target as HTMLInputElement
+  file.value = el.files?.[0] ?? null
+  el.value = ''
+}
+
 async function handleSend() {
   if (!input.value.trim() || chat.isLoading) return
   const text = input.value
+  const picked = file.value
   input.value = ''
-  await chat.sendMessage(text)
+  file.value = null
+  await chat.sendMessage(text, picked)
 }
 
 function handleKeydown(e: KeyboardEvent) {
@@ -115,8 +124,9 @@ function handleKeydown(e: KeyboardEvent) {
             {{ msg.content }}
             
             <!-- Generated Image Display -->
-            <div v-if="msg.image_id" class="mt-4">
-               <img :src="`/api/images/${msg.image_id}/file`" class="rounded-xl shadow-2xl max-w-full border border-white/20" />
+            <div v-if="msg.image_url" class="mt-4">
+               <img :src="msg.image_url" class="rounded-xl shadow-2xl max-w-full border border-white/20" />
+               <a v-if="msg.role === 'assistant' && msg.download_url" :href="msg.download_url" class="inline-block mt-3 px-4 py-2 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-sm">Download image</a>
             </div>
           </div>
 
@@ -137,7 +147,7 @@ function handleKeydown(e: KeyboardEvent) {
               <span class="w-1.5 h-1.5 bg-[#c81e7a] rounded-full animate-bounce [animation-delay:-0.15s]"></span>
               <span class="w-1.5 h-1.5 bg-[#c81e7a] rounded-full animate-bounce"></span>
             </span>
-            Thinking...
+            {{ chat.status }}
           </div>
         </div>
       </div>
@@ -148,6 +158,10 @@ function handleKeydown(e: KeyboardEvent) {
           <div class="absolute -inset-0.5 bg-gradient-to-r from-[#c81e7a] to-[#a855f7] rounded-2xl blur opacity-20 group-hover:opacity-40 transition duration-500"></div>
           
           <div class="relative flex items-end bg-[#121217] border border-white/10 rounded-2xl p-2 shadow-2xl focus-within:border-[#c81e7a]/50 transition-colors">
+            <label class="m-1 px-3 h-10 flex items-center rounded-xl border border-white/10 cursor-pointer text-sm text-slate-400 max-w-[10rem]">
+              <span class="truncate">{{ file ? file.name : '+ Image' }}</span>
+              <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="pickFile" />
+            </label>
             <textarea 
               v-model="input" 
               @keydown="handleKeydown"
