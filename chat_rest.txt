@@ -1,0 +1,1508 @@
+]633;E;for f in backend/app/api/images.py backend/app/models/image.py backend/app/models/job.py backend/app/tasks/{basic,detect,generate,search}.py backend/app/services/{imaging,storage}.py backend/app/ml/{base,inpaint}.py frontend/src/api/{client,images,jobs}.ts frontend/src/composables/useJob.ts frontend/src/stores/{auth,images}.ts;2e786a63-4ec6-45d4-a9be-73f719166a21]633;C===== backend/app/api/images.py =====
+"""Image upload and listing endpoints."""
+from __future__ import annotations
+
+import uuid
+
+from flask import Blueprint, jsonify, request
+from werkzeug.utils import secure_filename
+
+from app.api._decorators import require_auth
+from app.config import get_settings
+from app.extensions import db, limiter
+from app.models.image import Image
+from app.models.user import User
+from app.services import imaging, jobs as jobs_service, storage
+
+
+images_bp = Blueprint("images", __name__, url_prefix="/api/images")
+
+
+@images_bp.post("/upload")
+@require_auth
+@limiter.limit("60 per hour")
+def upload(user: User):
+    settings = get_settings()
+
+    if "file" not in request.files:
+        return jsonify(error="no_file"), 400
+
+    file = request.files["file"]
+    if not file or file.filename == "":
+        return jsonify(error="empty_filename"), 400
+
+    data = file.read()
+    if len(data) == 0:
+        return jsonify(error="empty_file"), 400
+    if len(data) > settings.max_content_length_mb * 1024 * 1024:
+        return jsonify(error="file_too_large"), 413
+
+    try:
+        img, mime = imaging.validate_image(data)
+    except imaging.InvalidImageError as exc:
+        return jsonify(error="invalid_image", detail=str(exc)), 415
+
+    safe_name = secure_filename(file.filename) or "image"
+    original_key = storage.make_key(f"originals/{user.id}", safe_name)
+    thumb_key = storage.make_key(f"thumbs/{user.id}", f"{safe_name}.png")
+
+    thumb_bytes = imaging.make_thumbnail(img)
+
+    storage.upload_bytes("uploads", original_key, data, mime)
+    storage.upload_bytes("thumbs", thumb_key, thumb_bytes, "image/png")
+
+    record = Image(
+        user_id=user.id,
+        original_key=original_key,
+        thumb_key=thumb_key,
+        filename=safe_name,
+        mime=mime,
+        size_bytes=len(data),
+        width=img.width,
+        height=img.height,
+    )
+    db.session.add(record)
+    db.session.commit()
+
+    # Fire background pipelines: NSFW detection + CLIP embedding
+    for jt in ("detect_nsfw", "embed"):
+        try:
+            job = jobs_service.create_job(
+                user_id=user.id, job_type=jt, image_id=record.id, params={}
+            )
+            jobs_service.enqueue_job(job)
+        except Exception:
+            # Never fail the upload because a background pipeline couldn't queue
+            pass
+
+    return jsonify(
+        id=str(record.id),
+        filename=record.filename,
+        width=record.width,
+        height=record.height,
+        mime=record.mime,
+        size_bytes=record.size_bytes,
+        thumb_url=storage.presigned_url("thumbs", thumb_key, 3600),
+        original_url=storage.presigned_url("uploads", original_key, 3600),
+        created_at=record.created_at.isoformat() if record.created_at else None,
+    ), 201
+
+
+@images_bp.get("")
+@require_auth
+def list_images(user: User):
+    limit = min(int(request.args.get("limit", 40)), 100)
+    offset = max(int(request.args.get("offset", 0)), 0)
+
+    q = (
+        Image.query.filter_by(user_id=user.id)
+        .order_by(Image.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    items = q.all()
+
+    return jsonify(
+        images=[
+            {
+                "id": str(i.id),
+                "filename": i.filename,
+                "width": i.width,
+                "height": i.height,
+                "mime": i.mime,
+                "size_bytes": i.size_bytes,
+                "nsfw_flagged": i.nsfw_flagged,
+                "nsfw_score": i.nsfw_score,
+                "thumb_url": storage.presigned_url("thumbs", i.thumb_key, 3600) if i.thumb_key else None,
+                "created_at": i.created_at.isoformat() if i.created_at else None,
+            }
+            for i in items
+        ],
+        count=len(items),
+    )
+
+
+@images_bp.get("/<image_id>")
+@require_auth
+def get_image(user: User, image_id: str):
+    try:
+        iid = uuid.UUID(image_id)
+    except ValueError:
+        return jsonify(error="invalid_id"), 400
+
+    record = Image.query.filter_by(id=iid, user_id=user.id).first()
+    if record is None:
+        return jsonify(error="not_found"), 404
+
+    return jsonify(
+        id=str(record.id),
+        filename=record.filename,
+        width=record.width,
+        height=record.height,
+        mime=record.mime,
+        size_bytes=record.size_bytes,
+        nsfw_flagged=record.nsfw_flagged,
+        nsfw_score=record.nsfw_score,
+        thumb_url=storage.presigned_url("thumbs", record.thumb_key, 3600) if record.thumb_key else None,
+        original_url=storage.presigned_url("uploads", record.original_key, 3600),
+        created_at=record.created_at.isoformat() if record.created_at else None,
+    )
+
+
+@images_bp.delete("/<image_id>")
+@require_auth
+def delete_image(user: User, image_id: str):
+    try:
+        iid = uuid.UUID(image_id)
+    except ValueError:
+        return jsonify(error="invalid_id"), 400
+
+    record = Image.query.filter_by(id=iid, user_id=user.id).first()
+    if record is None:
+        return jsonify(error="not_found"), 404
+
+    storage.delete_object("uploads", record.original_key)
+    if record.thumb_key:
+        storage.delete_object("thumbs", record.thumb_key)
+
+    db.session.delete(record)
+    db.session.commit()
+
+    return jsonify(deleted=True, id=str(iid))
+===== backend/app/models/image.py =====
+"""Image model."""
+from __future__ import annotations
+
+import uuid
+from typing import TYPE_CHECKING
+
+from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.extensions import db
+from app.models.base import TimestampMixin, UUIDMixin
+
+if TYPE_CHECKING:
+    from app.models.embedding import Embedding
+    from app.models.job import Job
+    from app.models.user import User
+
+
+class Image(UUIDMixin, TimestampMixin, db.Model):
+    __tablename__ = "images"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    original_key: Mapped[str] = mapped_column(String(512), nullable=False)
+    thumb_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+
+    filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    mime: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    # NSFW moderation flag
+    nsfw_flagged: Mapped[bool] = mapped_column(default=False, nullable=False)
+    nsfw_score: Mapped[float | None] = mapped_column(nullable=True)
+
+    user: Mapped["User"] = relationship(back_populates="images")
+    jobs: Mapped[list["Job"]] = relationship(
+        back_populates="image", cascade="all, delete-orphan"
+    )
+    embedding: Mapped["Embedding | None"] = relationship(
+        back_populates="image", cascade="all, delete-orphan", uselist=False
+    )
+
+    def __repr__(self) -> str:
+        return f"<Image {self.id} {self.width}x{self.height} {self.mime}>"
+===== backend/app/models/job.py =====
+"""Job model — tracks every asynchronous operation."""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.extensions import db
+from app.models.base import TimestampMixin, UUIDMixin
+
+if TYPE_CHECKING:
+    from app.models.image import Image
+    from app.models.user import User
+
+
+# Terminal states — a job in one of these is finished forever
+TERMINAL_STATES = {"done", "failed", "timeout"}
+ALL_STATES = {"pending", "running", *TERMINAL_STATES}
+
+
+class Job(UUIDMixin, TimestampMixin, db.Model):
+    __tablename__ = "jobs"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    image_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("images.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+
+    type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="pending", index=True
+    )
+
+    params: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    meta: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+    result_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    celery_task_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+
+    user: Mapped["User"] = relationship(back_populates="jobs")
+    image: Mapped["Image | None"] = relationship(back_populates="jobs")
+
+    __table_args__ = (
+        Index("ix_jobs_user_status", "user_id", "status"),
+        Index("ix_jobs_type_status", "type", "status"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<Job {self.id} type={self.type} status={self.status}>"
+===== backend/app/tasks/basic.py =====
+"""Basic image tasks: resize, format conversion. Queue: light."""
+from __future__ import annotations
+
+import io
+
+from app.tasks.celery_app import celery_app
+from PIL import Image
+
+from app.extensions import db
+from app.models.image import Image as ImageModel
+from app.models.job import Job
+from app.services import imaging, jobs, storage
+
+
+def _load_job(job_id: str) -> tuple[Job | None, ImageModel | None]:
+    """Fetch job + image from DB. Returns (None, None) if not found."""
+    job = Job.query.get(job_id)
+    if job is None:
+        return None, None
+    if job.image_id is None:
+        return job, None
+    image = ImageModel.query.get(job.image_id)
+    return job, image
+
+
+@celery_app.task(name="app.tasks.basic.resize_task", bind=True, max_retries=2)
+def resize_task(self, job_id: str) -> str:
+    """Resize an image to the dimensions in job.params.
+
+    Params:
+        width  (int, required)
+        height (int, required)
+        format (str, optional) — 'PNG' | 'JPEG' | 'WEBP', default: same as source
+    """
+    job, image = _load_job(job_id)
+    if job is None:
+        return f"job {job_id} not found"
+    if image is None:
+        jobs.mark_failed(job, error="image not found")
+        return "image not found"
+
+    try:
+        jobs.mark_running(job)
+
+        width = int(job.params["width"])
+        height = int(job.params["height"])
+        target_format = job.params.get("format")
+
+        # Download original
+        raw = storage.download_bytes("uploads", image.original_key)
+        src = Image.open(io.BytesIO(raw))
+        src.load()
+
+        # Resize
+        out = imaging.resize_image(src, width, height)
+
+        # Encode
+        if target_format == "JPEG":
+            result_bytes = imaging.convert_format(out, "JPEG")
+            ext, mime = "jpg", "image/jpeg"
+        elif target_format == "WEBP":
+            result_bytes = imaging.convert_format(out, "WEBP")
+            ext, mime = "webp", "image/webp"
+        else:
+            result_bytes = imaging.encode_png(out)
+            ext, mime = "png", "image/png"
+
+        # Store result
+        result_key = storage.make_key(f"resized/{job.user_id}", f"out.{ext}")
+        storage.upload_bytes("results", result_key, result_bytes, mime)
+
+        jobs.mark_done(
+            job,
+            result_key=result_key,
+            meta={
+                "width": width,
+                "height": height,
+                "format": ext.upper(),
+                "bytes": len(result_bytes),
+            },
+        )
+        return f"ok: {result_key}"
+
+    except KeyError as exc:
+        jobs.mark_failed(job, error=f"missing param: {exc}")
+        return f"missing param: {exc}"
+    except Exception as exc:
+        jobs.mark_failed(job, error=str(exc))
+        # Retry once on unexpected failures
+        raise self.retry(exc=exc, countdown=5)
+
+
+@celery_app.task(name="app.tasks.basic.convert_task", bind=True, max_retries=2)
+def convert_task(self, job_id: str) -> str:
+    """Convert an image to a different format.
+
+    Params:
+        format (str, required) — 'PNG' | 'JPEG' | 'WEBP'
+    """
+    job, image = _load_job(job_id)
+    if job is None:
+        return f"job {job_id} not found"
+    if image is None:
+        jobs.mark_failed(job, error="image not found")
+        return "image not found"
+
+    try:
+        jobs.mark_running(job)
+
+        fmt = job.params["format"].upper()
+        if fmt not in ("PNG", "JPEG", "WEBP"):
+            raise ValueError(f"unsupported format: {fmt}")
+
+        raw = storage.download_bytes("uploads", image.original_key)
+        src = Image.open(io.BytesIO(raw))
+        src.load()
+
+        result_bytes = imaging.convert_format(src, fmt)
+        ext = {"PNG": "png", "JPEG": "jpg", "WEBP": "webp"}[fmt]
+        mime = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}[fmt]
+
+        result_key = storage.make_key(f"converted/{job.user_id}", f"out.{ext}")
+        storage.upload_bytes("results", result_key, result_bytes, mime)
+
+        jobs.mark_done(
+            job,
+            result_key=result_key,
+            meta={"format": fmt, "bytes": len(result_bytes)},
+        )
+        return f"ok: {result_key}"
+
+    except KeyError as exc:
+        jobs.mark_failed(job, error=f"missing param: {exc}")
+        return f"missing param: {exc}"
+    except Exception as exc:
+        jobs.mark_failed(job, error=str(exc))
+        raise self.retry(exc=exc, countdown=5)
+===== backend/app/tasks/detect.py =====
+"""Detection tasks: NSFW, AI-generated, objects, background removal. Queue: ml."""
+from __future__ import annotations
+
+import io
+
+from celery import shared_task
+from PIL import Image
+
+from app.extensions import db
+from app.models.image import Image as ImageModel
+from app.models.job import Job
+from app.services import jobs, storage
+
+# Real models
+from app.ml.detect_objects import detect_objects as real_detect_objects
+from app.ml.detect_nsfw import detect_nsfw as real_detect_nsfw
+from app.ml.remove_bg import remove_background as real_remove_bg
+from app.ml.detect_ai import detect_ai as real_detect_ai
+from app.ml.dehaze import dehaze as real_dehaze
+
+# Stubs (only for models not yet delivered)
+
+NSFW_FLAG_THRESHOLD = 0.5
+
+
+def _load(job_id: str):
+    job = Job.query.get(job_id)
+    if job is None:
+        return None, None
+    image = ImageModel.query.get(job.image_id) if job.image_id else None
+    return job, image
+
+
+def _run_dict_detect(fn, job_id: str) -> str:
+    job, image = _load(job_id)
+    if job is None:
+        return f"job {job_id} not found"
+    if image is None:
+        jobs.mark_failed(job, error="image not found")
+        return "no image"
+
+    try:
+        jobs.mark_running(job)
+        raw = storage.download_bytes("uploads", image.original_key)
+        img = Image.open(io.BytesIO(raw))
+        img.load()
+
+        result = fn(img, job.params or {})
+        if not result.ok:
+            jobs.mark_failed(job, error=result.error or "ml_error")
+            return f"failed: {result.error}"
+
+        # Merge output (objects) and meta (image_width, image_height, model, etc.)
+        combined_meta = {**(result.output or {}), **(result.meta or {})}
+        jobs.mark_done(job, result_key=job.result_key or "", meta=combined_meta)
+        return "ok"
+    except Exception as exc:
+        jobs.mark_failed(job, error=str(exc))
+        raise
+
+
+@shared_task(name="app.tasks.detect.detect_nsfw_task", bind=True, max_retries=1)
+def detect_nsfw_task(self, job_id: str) -> str:
+    job, image = _load(job_id)
+    if job is None:
+        return f"job {job_id} not found"
+    if image is None:
+        jobs.mark_failed(job, error="image not found")
+        return "no image"
+
+    try:
+        jobs.mark_running(job)
+        raw = storage.download_bytes("uploads", image.original_key)
+        img = Image.open(io.BytesIO(raw))
+        img.load()
+
+        result = real_detect_nsfw(img, job.params or {})
+        if not result.ok or result.output is None:
+            jobs.mark_failed(job, error=result.error or "ml_error")
+            return "failed"
+
+        # 1. Save the image to MinIO
+        buf = io.BytesIO()
+        result.output.save(buf, format="PNG", optimize=True)
+        result_key = storage.make_key(f"nsfw/{job.user_id}", "out.png")
+        storage.upload_bytes("results", result_key, buf.getvalue(), "image/png")
+
+        # 2. Update the Image row with the score
+        score = result.meta.get("nsfw_score", 0.0)
+        image.nsfw_score = score
+        image.nsfw_flagged = result.meta.get("is_vulgar", False)
+        db.session.commit()
+
+        # 3. Mark job done with the MinIO URL
+        jobs.mark_done(job, result_key=result_key, meta=result.meta)
+        return f"ok: {result_key}"
+    except Exception as exc:
+        jobs.mark_failed(job, error=str(exc))
+        raise
+
+
+@shared_task(name="app.tasks.detect.detect_objects_task", bind=True, max_retries=1)
+def detect_objects_task(self, job_id: str) -> str:
+    return _run_dict_detect(real_detect_objects, job_id)
+
+
+@shared_task(name="app.tasks.detect.detect_ai_task", bind=True, max_retries=1)
+def detect_ai_task(self, job_id: str) -> str:
+    return _run_dict_detect(real_detect_ai, job_id)
+
+
+@shared_task(name="app.tasks.detect.remove_bg_task", bind=True, max_retries=1)
+def remove_bg_task(self, job_id: str) -> str:
+    job, image = _load(job_id)
+    if job is None:
+        return f"job {job_id} not found"
+    if image is None:
+        jobs.mark_failed(job, error="image not found")
+        return "no image"
+
+    try:
+        jobs.mark_running(job)
+        raw = storage.download_bytes("uploads", image.original_key)
+        img = Image.open(io.BytesIO(raw))
+        img.load()
+
+        result = real_remove_bg(img, job.params or {})
+        if not result.ok or result.output is None:
+            jobs.mark_failed(job, error=result.error or "ml_error")
+            return "failed"
+
+        buf = io.BytesIO()
+        result.output.save(buf, format="PNG", optimize=True)
+
+        result_key = storage.make_key(f"nobg/{job.user_id}", "out.png")
+        storage.upload_bytes("results", result_key, buf.getvalue(), "image/png")
+
+        jobs.mark_done(job, result_key=result_key, meta=result.meta or {})
+        return f"ok: {result_key}"
+    except Exception as exc:
+        jobs.mark_failed(job, error=str(exc))
+        raise
+
+@shared_task(name="app.tasks.detect.dehaze_task", bind=True, max_retries=1)
+def dehaze_task(self, job_id: str) -> str:
+    job, image = _load(job_id)
+    if job is None:
+        return f"job {job_id} not found"
+    if image is None:
+        jobs.mark_failed(job, error="image not found")
+        return "no image"
+    try:
+        jobs.mark_running(job)
+        raw = storage.download_bytes("uploads", image.original_key)
+        img = Image.open(io.BytesIO(raw))
+        img.load()
+
+        result = real_dehaze(img, job.params or {})
+        if not result.ok or result.output is None:
+            jobs.mark_failed(job, error=result.error or "ml_error")
+            return "failed"
+
+        buf = io.BytesIO()
+        result.output.save(buf, format="PNG", optimize=True)
+        result_key = storage.make_key(f"dehazed/{job.user_id}", "out.png")
+        storage.upload_bytes("results", result_key, buf.getvalue(), "image/png")
+
+        jobs.mark_done(job, result_key=result_key, meta=result.meta or {})
+        return f"ok: {result_key}"
+    except Exception as exc:
+        jobs.mark_failed(job, error=str(exc))
+        raise===== backend/app/tasks/generate.py =====
+"""Generation tasks: SD, img2img, inpaint, ControlNet. Queue: gpu."""
+from __future__ import annotations
+
+import io
+
+from celery import shared_task
+from PIL import Image
+
+from app.extensions import db
+from app.ml import _stub as ml
+from app.models.image import Image as ImageModel
+from app.models.job import Job
+from app.services import jobs, storage
+
+
+def _load(job_id: str):
+    job = Job.query.get(job_id)
+    if job is None:
+        return None, None
+    image = ImageModel.query.get(job.image_id) if job.image_id else None
+    return job, image
+
+
+def _run_generate(fn, job_id: str, needs_image: bool) -> str:
+    job, image = _load(job_id)
+    if job is None:
+        return f"job {job_id} not found"
+
+    try:
+        jobs.mark_running(job)
+
+        src = None
+        if needs_image:
+            if image is None:
+                jobs.mark_failed(job, error="image not found")
+                return "no image"
+            raw = storage.download_bytes("uploads", image.original_key)
+            src = Image.open(io.BytesIO(raw))
+            src.load()
+
+        result = fn(src, job.params or {}) if src else fn(None, job.params or {})
+        if not result.ok or result.output is None:
+            jobs.mark_failed(job, error=result.error or "ml_error")
+            return "failed"
+
+        buf = io.BytesIO()
+        result.output.save(buf, format="PNG", optimize=True)
+
+        result_key = storage.make_key(f"generated/{job.user_id}", "out.png")
+        storage.upload_bytes("results", result_key, buf.getvalue(), "image/png")
+
+        jobs.mark_done(job, result_key=result_key, meta=result.meta or {})
+        return f"ok: {result_key}"
+    except Exception as exc:
+        jobs.mark_failed(job, error=str(exc))
+        raise
+
+
+@shared_task(name="app.tasks.generate.generate_task", bind=True, max_retries=1)
+def generate_task(self, job_id: str) -> str:
+    return _run_generate(ml.generate, job_id, needs_image=False)
+
+
+@shared_task(name="app.tasks.generate.img2img_task", bind=True, max_retries=1)
+def img2img_task(self, job_id: str) -> str:
+    return _run_generate(ml.img2img, job_id, needs_image=True)
+
+
+@shared_task(name="app.tasks.generate.inpaint_task", bind=True, max_retries=1)
+def inpaint_task(self, job_id: str) -> str:
+    return _run_generate(ml.inpaint, job_id, needs_image=True)
+
+
+@shared_task(name="app.tasks.generate.controlnet_task", bind=True, max_retries=1)
+def controlnet_task(self, job_id: str) -> str:
+    return _run_generate(ml.controlnet_scribble, job_id, needs_image=True)
+===== backend/app/tasks/search.py =====
+"""Search tasks: CLIP embedding on upload. Queue: ml."""
+from __future__ import annotations
+
+import io
+import os
+from functools import lru_cache
+
+from celery import shared_task
+from celery.signals import worker_ready
+from PIL import Image
+
+from app.extensions import db
+from app.ml.embed import embed, embed_text
+from app.models.embedding import Embedding
+from app.models.image import Image as ImageModel
+from app.models.job import Job
+from app.services import jobs, storage
+from app.services.ranking import TAG_WORDS
+
+
+@shared_task(name="app.tasks.search.embed_task", bind=True, max_retries=2)
+def embed_task(self, job_id: str) -> str:
+    job = Job.query.get(job_id)
+    if job is None:
+        return f"job {job_id} not found"
+    if job.image_id is None:
+        jobs.mark_failed(job, error="image not found")
+        return "no image"
+
+    image = ImageModel.query.get(job.image_id)
+    if image is None:
+        jobs.mark_failed(job, error="image not found")
+        return "no image"
+
+    try:
+        jobs.mark_running(job)
+        raw = storage.download_bytes("uploads", image.original_key)
+        img = Image.open(io.BytesIO(raw))
+        img.load()
+
+        result = embed(img, job.params or {})
+        if not result.ok or not result.output:
+            jobs.mark_failed(job, error=result.error or "ml_error")
+            return "failed"
+
+        vector = result.output["vector"]
+
+        # Upsert: one embedding per image
+        existing = Embedding.query.filter_by(image_id=image.id).first()
+        if existing:
+            existing.vector = vector
+            existing.model_name = result.meta.get("model", "stub")
+        else:
+            db.session.add(Embedding(
+                image_id=image.id,
+                vector=vector,
+                dim=len(vector),
+                model_name=result.meta.get("model", "stub"),
+            ))
+        db.session.commit()
+
+        jobs.mark_done(job, result_key="", meta={"dim": len(vector)})
+        return f"ok: dim={len(vector)}"
+    except Exception as exc:
+        jobs.mark_failed(job, error=str(exc))
+        raise
+
+
+@shared_task(name="app.tasks.search.embed_text_task")
+def embed_text_task(text: str) -> list[float]:
+    return embed_text(text)
+
+
+@lru_cache(maxsize=1)
+def tag_word_vectors() -> list[list[float]]:
+    """Computed once per worker process (slow on CPU), then served from memory."""
+    return [embed_text(word) for word in TAG_WORDS]
+
+
+@worker_ready.connect
+def preload_clip(**_):
+    """Load CLIP at startup in the search worker so the first query is fast."""
+    if os.environ.get("PRELOAD_CLIP") == "1":
+        tag_word_vectors()
+        print("tag vectors ready", flush=True)
+
+
+@shared_task(name="app.tasks.search.embed_words_task")
+def embed_words_task() -> list[list[float]]:
+    return tag_word_vectors()
+===== backend/app/services/imaging.py =====
+"""Pillow-based image helpers.
+
+Pure functions. No DB, no storage. Inputs are bytes or PIL.Images.
+"""
+from __future__ import annotations
+
+import io
+from typing import Literal
+
+from PIL import Image, UnidentifiedImageError
+
+from app.config import get_settings
+
+
+OutputFormat = Literal["PNG", "JPEG", "WEBP"]
+
+
+class InvalidImageError(Exception):
+    """Raised when bytes cannot be decoded as an image."""
+
+
+def validate_image(data: bytes) -> tuple[Image.Image, str]:
+    """Decode bytes to a PIL.Image. Returns (image, detected_mime).
+
+    Raises InvalidImageError if bytes are not a valid image.
+    """
+    try:
+        img = Image.open(io.BytesIO(data))
+        img.load()  # force decode
+    except (UnidentifiedImageError, OSError) as exc:
+        raise InvalidImageError(str(exc)) from exc
+
+    fmt = (img.format or "PNG").upper()
+    mime = {
+        "PNG": "image/png",
+        "JPEG": "image/jpeg",
+        "JPG": "image/jpeg",
+        "WEBP": "image/webp",
+    }.get(fmt, "image/png")
+
+    allowed = get_settings().allowed_mimes_set
+    if mime not in allowed:
+        raise InvalidImageError(f"unsupported mime: {mime}")
+
+    return img, mime
+
+
+def make_thumbnail(img: Image.Image, max_side: int = 256) -> bytes:
+    """Return PNG-encoded thumbnail bytes."""
+    thumb = img.copy()
+    thumb.thumbnail((max_side, max_side), Image.LANCZOS)
+    if thumb.mode not in ("RGB", "RGBA"):
+        thumb = thumb.convert("RGBA")
+    buf = io.BytesIO()
+    thumb.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def resize_image(img: Image.Image, width: int, height: int) -> Image.Image:
+    """Resize to exact dimensions using high-quality resampling."""
+    return img.resize((width, height), Image.LANCZOS)
+
+
+def convert_format(img: Image.Image, target: OutputFormat) -> bytes:
+    """Encode a PIL.Image as bytes in the requested format."""
+    out = img
+    if target == "JPEG" and out.mode in ("RGBA", "P"):
+        out = out.convert("RGB")
+    buf = io.BytesIO()
+    if target == "JPEG":
+        out.save(buf, format="JPEG", quality=90, optimize=True)
+    elif target == "WEBP":
+        out.save(buf, format="WEBP", quality=90, method=6)
+    else:
+        out.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def encode_png(img: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+===== backend/app/services/storage.py =====
+"""MinIO storage wrapper.
+
+Two clients: internal (docker hostname) for backend I/O, public (localhost)
+for presigned URLs the browser will fetch.
+"""
+from __future__ import annotations
+
+import io
+import uuid
+from typing import BinaryIO
+
+import boto3
+from botocore.client import Config
+from botocore.exceptions import ClientError
+
+from app.config import get_settings
+
+
+_client = None
+_public_client = None
+
+
+def _get_client():
+    global _client
+    if _client is not None:
+        return _client
+    settings = get_settings()
+    scheme = "https" if settings.minio_use_ssl else "http"
+    _client = boto3.client(
+        "s3",
+        endpoint_url=f"{scheme}://{settings.minio_endpoint}",
+        aws_access_key_id=settings.minio_root_user,
+        aws_secret_access_key=settings.minio_root_password,
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        region_name="us-east-1",
+    )
+    return _client
+
+
+def _get_public_client():
+    global _public_client
+    if _public_client is not None:
+        return _public_client
+    settings = get_settings()
+    scheme = "https" if settings.minio_use_ssl else "http"
+    _public_client = boto3.client(
+        "s3",
+        endpoint_url=f"{scheme}://{settings.minio_public_endpoint}",
+        aws_access_key_id=settings.minio_root_user,
+        aws_secret_access_key=settings.minio_root_password,
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        region_name="us-east-1",
+    )
+    return _public_client
+
+
+def _bucket(name: str) -> str:
+    settings = get_settings()
+    mapping = {
+        "uploads": settings.s3_bucket_uploads,
+        "thumbs": settings.s3_bucket_thumbs,
+        "results": settings.s3_bucket_results,
+        "masks": settings.s3_bucket_masks,
+    }
+    if name not in mapping:
+        raise ValueError(f"unknown bucket alias: {name}")
+    return mapping[name]
+
+
+def make_key(prefix: str, filename: str) -> str:
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "bin"
+    return f"{prefix}/{uuid.uuid4().hex}.{ext}"
+
+
+def upload_bytes(bucket_alias: str, key: str, data: bytes, content_type: str) -> None:
+    _get_client().put_object(
+        Bucket=_bucket(bucket_alias),
+        Key=key,
+        Body=io.BytesIO(data),
+        ContentType=content_type,
+    )
+
+
+def upload_fileobj(bucket_alias: str, key: str, fileobj: BinaryIO, content_type: str) -> None:
+    _get_client().upload_fileobj(
+        fileobj,
+        _bucket(bucket_alias),
+        key,
+        ExtraArgs={"ContentType": content_type},
+    )
+
+
+def download_bytes(bucket_alias: str, key: str) -> bytes:
+    resp = _get_client().get_object(Bucket=_bucket(bucket_alias), Key=key)
+    return resp["Body"].read()
+
+
+def delete_object(bucket_alias: str, key: str) -> None:
+    try:
+        _get_client().delete_object(Bucket=_bucket(bucket_alias), Key=key)
+    except ClientError:
+        pass
+
+
+def presigned_url(bucket_alias: str, key: str, expires_seconds: int = 3600) -> str:
+    """Generate a URL signed against the *public* endpoint so browsers can fetch it."""
+    return _get_public_client().generate_presigned_url(
+        "get_object",
+        Params={"Bucket": _bucket(bucket_alias), "Key": key},
+        ExpiresIn=expires_seconds,
+    )
+===== backend/app/ml/base.py =====
+"""Frozen ML interface.
+
+Every ML function returns an MLResult. No exceptions.
+
+Rules:
+- No file I/O inside ML functions.
+- No DB access, no Flask, no Celery, no HTTP from ML code.
+- Models load once at worker startup (Model.load), never per call.
+- Every function documents its params and meta dicts.
+
+Do not edit this file without agreement from both owners.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from PIL import Image
+
+
+@dataclass
+class MLResult:
+    """Standard return value for every ML function."""
+
+    ok: bool
+    output: Image.Image | dict | None = None
+    meta: dict[str, Any] = field(default_factory=dict)
+    error: str | None = None
+
+
+class Model:
+    """Base class for stateful models.
+
+    Subclass and override load() and run(). Models should be instantiated
+    once per worker process, and load() called once at startup.
+    """
+
+    name: str = "unnamed"
+
+    def load(self) -> None:
+        """Load weights into memory. Called once at worker startup."""
+        raise NotImplementedError
+
+    def run(self, image: Image.Image, params: dict) -> MLResult:
+        """Run inference. Returns MLResult. Never raises."""
+        raise NotImplementedError
+===== backend/app/ml/inpaint.py =====
+"""
+Inpainting / object removal using SD 1.5 + LaMa prefill.
+Params:
+  mask (str | PIL.Image): Base64 PNG string or PIL Image (required).
+  prompt (str): Text prompt for the fill.
+  guidance (float, default 7.5): Guidance scale.
+  steps (int, default 30): Inference steps.
+  seed (int, default 42): Random seed.
+  protect (str | PIL.Image, optional): Base64 PNG string or PIL Image (areas to keep).
+"""
+import time
+import gc
+import logging
+import base64
+import io
+import torch
+import numpy as np
+import cv2
+from PIL import Image
+from app.ml.base import MLResult
+
+log = logging.getLogger(__name__)
+_pipe = None
+_lama = None
+_device = None
+
+def _load():
+    global _pipe, _lama, _device
+    if _pipe is None:
+        from diffusers import StableDiffusionInpaintPipeline
+        
+        _device = "cuda" if torch.cuda.is_available() else "cpu"
+        dt = torch.float16 if _device == "cuda" else torch.float32
+        
+        _pipe = StableDiffusionInpaintPipeline.from_pretrained(
+            "stable-diffusion-v1-5/stable-diffusion-inpainting", 
+            torch_dtype=dt, safety_checker=None, requires_safety_checker=False
+        ).to(_device)
+        _pipe.enable_attention_slicing()
+        
+        try:
+            from simple_lama_inpainting import SimpleLama
+            _lama = SimpleLama()
+        except Exception:
+            log.warning("LaMa not available, falling back to OpenCV.")
+            _lama = None
+            
+    return _pipe, _lama, _device
+
+def _parse_image_obj(val, name):
+    """Helper to convert base64 string to PIL Image."""
+    if val is None:
+        return None
+    if isinstance(val, Image.Image):
+        return val
+    if isinstance(val, str):
+        try:
+            if "," in val: val = val.split(",")[1] # handle data URI
+            return Image.open(io.BytesIO(base64.b64decode(val))).convert("L")
+        except Exception as e:
+            raise ValueError(f"Could not decode {name} from base64: {e}")
+    raise ValueError(f"{name} must be a PIL Image or a base64 string")
+
+def inpaint(image: Image.Image, params: dict) -> MLResult:
+    start = time.time()
+    try:
+        pipe, lama, device = _load()
+        
+        # 1. Parse inputs
+        img = np.array(image.convert("RGB"))
+        try:
+            mask = _parse_image_obj(params.get("mask"), "mask")
+            if mask is None:
+                return MLResult(ok=False, error="Missing 'mask' in params.")
+            protect = _parse_image_obj(params.get("protect"), "protect")
+        except ValueError as e:
+            return MLResult(ok=False, error=str(e))
+            
+        # 2. Process masks
+        m = cv2.resize(np.array(mask), (img.shape[1], img.shape[0]), interpolation=cv2.INTER_NEAREST)
+        m = (m > 127).astype(np.uint8) * 255
+        if m.max() == 0:
+            return MLResult(ok=True, output=image, meta={"info": "empty mask"})
+            
+        keep = None
+        if protect is not None:
+            pr = cv2.resize(np.array(protect), (img.shape[1], img.shape[0]), interpolation=cv2.INTER_NEAREST)
+            pr = (pr > 127).astype(np.uint8) * 255
+            keep = cv2.dilate(pr, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+            m = cv2.bitwise_and(m, cv2.bitwise_not(keep))
+            
+        if m.max() == 0:
+            return MLResult(ok=True, output=image, meta={"info": "mask fully protected"})
+
+        # 3. Prefill
+        if lama is not None:
+            try:
+                prefill = np.array(lama(Image.fromarray(img), Image.fromarray(m)).convert("RGB"))
+            except Exception:
+                prefill = cv2.cvtColor(cv2.inpaint(cv2.cvtColor(img, cv2.COLOR_RGB2BGR), m, 9, cv2.INPAINT_TELEA), cv2.COLOR_BGR2RGB)
+        else:
+            prefill = cv2.cvtColor(cv2.inpaint(cv2.cvtColor(img, cv2.COLOR_RGB2BGR), m, 9, cv2.INPAINT_TELEA), cv2.COLOR_BGR2RGB)
+
+        # 4. Parse params
+        try:
+            guidance = float(params.get("guidance", 7.5))
+            steps = int(params.get("steps", 30))
+            seed = int(params.get("seed", 42))
+            strength = float(params.get("strength", 0.55))
+        except (ValueError, TypeError) as e:
+            return MLResult(ok=False, error=f"Invalid parameter type: {e}")
+
+        prompt = str(params.get("prompt", "clean empty background, seamless continuation"))
+        negative = str(params.get("negative_prompt", "person, people, object, text, watermark"))
+        
+        # 5. Run SD Inpainting
+        img_up = Image.fromarray(prefill).resize((512, 512), Image.LANCZOS)
+        msk_up = Image.fromarray(m).resize((512, 512), Image.NEAREST)
+        generator = torch.Generator(device=device).manual_seed(seed)
+        
+        with torch.inference_mode():
+            res = pipe(
+                prompt=prompt,
+                negative_prompt=negative,
+                image=img_up,
+                mask_image=msk_up,
+                strength=strength,
+                guidance_scale=guidance,
+                num_inference_steps=steps,
+                generator=generator
+            ).images[0]
+            
+        # 6. Blend back
+        res_full = np.array(res.resize((img.shape[1], img.shape[0]), Image.LANCZOS))
+        a = (m / 255.0)[..., None]
+        if keep is not None:
+            a = a * (keep == 0)[..., None]
+            
+        final = (res_full * a + img * (1 - a)).astype(np.uint8)
+        out = Image.fromarray(final)
+        
+        elapsed = int((time.time() - start) * 1000)
+        return MLResult(
+            ok=True,
+            output=out,
+            meta={"model": "SD-1.5-LaMa", "version": "1.0", "seed": seed, "elapsed_ms": elapsed}
+        )
+    except Exception as exc:
+        log.exception("inpaint failed")
+        return MLResult(ok=False, error=str(exc))
+===== frontend/src/api/client.ts =====
+import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
+
+export const TOKEN_KEY = 'pixora.access_token'
+export const REFRESH_KEY = 'pixora.refresh_token'
+export const ACCOUNT_DISABLED_EVENT = 'pixora:account-disabled'
+
+export const api = axios.create({
+  baseURL: '/api',
+  timeout: 30_000,
+})
+
+api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  const token = localStorage.getItem(TOKEN_KEY)
+  if (token) {
+    config.headers = config.headers ?? {}
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+// --- Silent Refresh Logic ---
+let isRefreshing = false
+let failedQueue: any[] = []
+
+const processQueue = (error: any, token: string | null = null) => {
+  failedQueue.forEach(prom => {
+    if (error) {
+      prom.reject(error)
+    } else {
+      prom.resolve(token)
+    }
+  })
+  failedQueue = []
+}
+
+api.interceptors.response.use(
+  (res) => res,
+  async (error: AxiosError) => {
+    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
+
+    // An admin disabled this account: tell the app so it can warn the user, then sign out.
+    const body = error.response?.data as { error?: string } | undefined
+    if (error.response?.status === 403 && body?.error === 'account_disabled' && !originalRequest?.url?.includes('/auth/login')) {
+      window.dispatchEvent(new CustomEvent(ACCOUNT_DISABLED_EVENT))
+      return Promise.reject(error)
+    }
+
+    // If it's a 401 and we haven't already tried to retry this request
+    if (error.response?.status === 401 && !originalRequest._retry) {
+      if (isRefreshing) {
+        // If a refresh is already in progress, queue this request
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject })
+        }).then(token => {
+          originalRequest.headers.Authorization = `Bearer ${token}`
+          return api(originalRequest)
+        }).catch(err => {
+          return Promise.reject(err)
+        })
+      }
+
+      originalRequest._retry = true
+      isRefreshing = true
+
+      const refreshToken = localStorage.getItem(REFRESH_KEY)
+      if (!refreshToken) {
+        // No refresh token, force logout
+        clearTokens()
+        window.location.href = '/login'
+        return Promise.reject(error)
+      }
+
+      try {
+        // Call the refresh endpoint
+        const { data } = await axios.post('/api/auth/refresh', { refresh_token: refreshToken })
+        
+        // Save the new access token
+        localStorage.setItem(TOKEN_KEY, data.access_token)
+        
+        // Update the header for the original request
+        originalRequest.headers.Authorization = `Bearer ${data.access_token}`
+        
+        // Process any queued requests
+        processQueue(null, data.access_token)
+        
+        // Retry the original request
+        return api(originalRequest)
+      } catch (refreshError) {
+        // Refresh failed (e.g., refresh token expired), force logout
+        processQueue(refreshError, null)
+        const refreshBody = (refreshError as AxiosError).response?.data as { error?: string } | undefined
+        if (refreshBody?.error === 'invalid_user') {
+          // account disabled or removed: let the app show a notice before signing out
+          window.dispatchEvent(new CustomEvent(ACCOUNT_DISABLED_EVENT))
+          return Promise.reject(refreshError)
+        }
+        clearTokens()
+        window.location.href = '/login'
+        return Promise.reject(refreshError)
+      } finally {
+        isRefreshing = false
+      }
+    }
+
+    return Promise.reject(error)
+  }
+)
+
+export function setTokens(access: string, refresh?: string) {
+  localStorage.setItem(TOKEN_KEY, access)
+  if (refresh) localStorage.setItem(REFRESH_KEY, refresh)
+}
+
+export function clearTokens() {
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(REFRESH_KEY)
+}
+
+export function hasToken(): boolean {
+  return !!localStorage.getItem(TOKEN_KEY)
+}===== frontend/src/api/images.ts =====
+import { api } from './client'
+
+export interface ImageRecord {
+  id: string
+  filename: string | null
+  width: number
+  height: number
+  mime: string
+  size_bytes: number
+  thumb_url: string | null
+  original_url?: string
+  nsfw_flagged?: boolean
+  nsfw_score?: number | null
+  created_at: string | null
+}
+
+export async function uploadImage(file: File): Promise<ImageRecord> {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await api.post('/images/upload', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data
+}
+
+export async function listImages(limit = 40, offset = 0): Promise<{ images: ImageRecord[]; count: number }> {
+  const { data } = await api.get('/images', { params: { limit, offset } })
+  return data
+}
+
+export async function getImage(id: string): Promise<ImageRecord> {
+  const { data } = await api.get(`/images/${id}`)
+  return data
+}
+
+export async function deleteImage(id: string): Promise<void> {
+  await api.delete(`/images/${id}`)
+}
+===== frontend/src/api/jobs.ts =====
+import { api } from './client'
+
+export type JobStatus = 'pending' | 'running' | 'done' | 'failed' | 'timeout'
+
+export interface Job {
+  id: string
+  type: string
+  status: JobStatus
+  image_id: string | null
+  params: Record<string, unknown>
+  meta: Record<string, unknown>
+  result_url: string | null
+  error: string | null
+  created_at: string | null
+  started_at: string | null
+  finished_at: string | null
+}
+
+export interface CreateJobPayload {
+  type: string
+  image_id?: string
+  params?: Record<string, unknown>
+}
+
+export async function createJob(payload: CreateJobPayload): Promise<Job> {
+  const { data } = await api.post('/jobs', payload)
+  return data
+}
+
+export async function getJob(id: string): Promise<Job> {
+  const { data } = await api.get(`/jobs/${id}`)
+  return data
+}
+
+export async function listJobs(params?: { status?: string; type?: string; limit?: number; offset?: number }): Promise<{ jobs: Job[]; count: number }> {
+  const { data } = await api.get('/jobs', { params })
+  return data
+}
+===== frontend/src/composables/useJob.ts =====
+import { ref, onUnmounted } from 'vue'
+import { getJob, type Job } from '@/api/jobs'
+
+export function useJob(jobId: string, intervalMs = 2000) {
+  const job = ref<Job | null>(null)
+  const error = ref<string | null>(null)
+  let timer: number | null = null
+  let stopped = false
+
+  async function tick() {
+    if (stopped) return
+    try {
+      const j = await getJob(jobId)
+      job.value = j
+      if (j.status === 'done' || j.status === 'failed' || j.status === 'timeout') {
+        stop()
+        return
+      }
+    } catch (e: any) {
+      error.value = e?.response?.data?.error ?? 'poll_failed'
+      stop()
+      return
+    }
+    timer = window.setTimeout(tick, intervalMs)
+  }
+
+  function stop() {
+    stopped = true
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
+
+  tick()
+  onUnmounted(stop)
+
+  return { job, error, stop }
+}
+===== frontend/src/stores/auth.ts =====
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import * as authApi from '@/api/auth'
+import type { User } from '@/api/auth'
+import { hasToken, clearTokens } from '@/api/client'
+
+export const useAuthStore = defineStore('auth', () => {
+  const user = ref<User | null>(null)
+  const loading = ref(false)
+  const error = ref<string | null>(null)
+
+  const isAuthenticated = computed(() => !!user.value && hasToken())
+  const isAdmin = computed(() => user.value?.role === 'admin')
+
+  async function bootstrap() {
+    if (!hasToken()) return
+    try {
+      user.value = await authApi.me()
+    } catch {
+      clearTokens()
+      user.value = null
+    }
+  }
+
+  async function login(email: string, password: string) {
+    loading.value = true
+    error.value = null
+    try {
+      user.value = await authApi.login(email, password)
+      // The login reply has no credits, so load the full profile right away.
+      try { user.value = await authApi.me() } catch { /* keep the basic profile */ }
+    } catch (e: any) {
+      error.value = e?.response?.data?.error ?? 'login_failed'
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function register(email: string, password: string) {
+    loading.value = true
+    error.value = null
+    try {
+      await authApi.register(email, password)
+      await login(email, password)
+    } catch (e: any) {
+      error.value = e?.response?.data?.error ?? 'register_failed'
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
+  function logout() {
+    authApi.logout()
+    user.value = null
+  }
+
+  return { user, loading, error, isAuthenticated, isAdmin, bootstrap, login, register, logout }
+})
+===== frontend/src/stores/images.ts =====
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import * as imagesApi from '@/api/images'
+import type { ImageRecord } from '@/api/images'
+
+export const useImagesStore = defineStore('images', () => {
+  const items = ref<ImageRecord[]>([])
+  const loading = ref(false)
+  const error = ref<string | null>(null)
+
+  async function refresh(limit = 40, offset = 0) {
+    loading.value = true
+    error.value = null
+    try {
+      const res = await imagesApi.listImages(limit, offset)
+      items.value = res.images
+    } catch (e: any) {
+      error.value = e?.response?.data?.error ?? 'load_failed'
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function upload(file: File) {
+    loading.value = true
+    error.value = null
+    try {
+      const record = await imagesApi.uploadImage(file)
+      items.value = [record, ...items.value]
+      return record
+    } catch (e: any) {
+      error.value = e?.response?.data?.error ?? 'upload_failed'
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function remove(id: string) {
+    await imagesApi.deleteImage(id)
+    items.value = items.value.filter((i) => i.id !== id)
+  }
+
+  return { items, loading, error, refresh, upload, remove }
+})
