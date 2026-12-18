@@ -6,7 +6,6 @@ import io
 from celery import shared_task
 from PIL import Image
 
-from app.ml import _stub as ml
 from app.models.image import Image as ImageModel
 from app.models.job import Job
 from app.services import jobs, storage
@@ -18,6 +17,19 @@ def _load(job_id: str):
         return None, None
     image = ImageModel.query.get(job.image_id) if job.image_id else None
     return job, image
+
+
+def _references(ids, user_id) -> list:
+    """Extra input pictures for an edit. Only the job owner's images are read."""
+    out = []
+    for image_id in (ids or [])[:2]:
+        record = ImageModel.query.filter_by(id=image_id, user_id=user_id).first()
+        if record is None:
+            continue
+        img = Image.open(io.BytesIO(storage.download_bytes("uploads", record.original_key)))
+        img.load()
+        out.append(img)
+    return out
 
 
 def _run_generate(fn, job_id: str, needs_image: bool) -> str:
@@ -37,7 +49,13 @@ def _run_generate(fn, job_id: str, needs_image: bool) -> str:
             src = Image.open(io.BytesIO(raw))
             src.load()
 
-        result = fn(src, job.params or {}) if src else fn(None, job.params or {})
+        params = dict(job.params or {})
+        params.pop("reference_images", None)
+        refs = _references(params.pop("reference_image_ids", None), job.user_id)
+        if refs:
+            params["reference_images"] = refs
+
+        result = fn(src, params) if src else fn(None, params)
         if not result.ok or result.output is None:
             jobs.mark_failed(job, error=result.error or "ml_error")
             return "failed"
@@ -71,7 +89,16 @@ def img2img_task(self, job_id: str) -> str:
 
 @shared_task(name="app.tasks.generate.inpaint_task", bind=True, max_retries=1)
 def inpaint_task(self, job_id: str) -> str:
-    return _run_generate(ml.inpaint, job_id, needs_image=True)
+    from app.ml.inpaint import inpaint  # lazy: torch exists only in ML images
+
+    return _run_generate(inpaint, job_id, needs_image=True)
+
+
+@shared_task(name="app.tasks.generate.compose_bg_task", bind=True, max_retries=1)
+def compose_bg_task(self, job_id: str) -> str:
+    from app.ml.compose_bg import compose_bg
+
+    return _run_generate(compose_bg, job_id, needs_image=True)
 
 
 @shared_task(name="app.tasks.generate.controlnet_task", bind=True, max_retries=1)

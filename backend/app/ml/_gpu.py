@@ -5,7 +5,7 @@ import gc
 import sys
 
 # modules that cache a pipeline in `_pipe`. img2img also serves generate.
-_PIPELINE_MODULES = ("app.ml.img2img", "app.ml.controlnet")
+_PIPELINE_MODULES = ("app.ml.img2img", "app.ml.controlnet", "app.ml.inpaint")
 
 
 def free_others(keep: str) -> None:

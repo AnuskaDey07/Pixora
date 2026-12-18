@@ -1,198 +1,262 @@
 <script setup lang="ts">
-import { onMounted, ref, nextTick, watch } from 'vue'
+import Icon from '@/components/Icon.vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import ChatComposer from '@/components/chat/ChatComposer.vue'
+import ChatMessageItem from '@/components/chat/ChatMessageItem.vue'
+import FullScreenEditor from '@/components/FullScreenEditor.vue'
+import { listChatImages, type ChatImage, type ChatMessage, type ChatSession, type SendPayload } from '@/api/chat'
 import { useChatStore } from '@/stores/chat'
+import { useFullScreenStore } from '@/stores/fullscreen'
+import { askConfirm, notify } from '@/composables/useToast'
 
 const chat = useChatStore()
-const input = ref('')
-const chatContainer = ref<HTMLElement | null>(null)
+const fullScreen = useFullScreenStore()
+
+const composer = ref<InstanceType<typeof ChatComposer> | null>(null)
+const thread = ref<HTMLElement | null>(null)
+const sidebarOpen = ref(window.innerWidth >= 1024)
+const page = ref<'chat' | 'images'>('chat')
+const gallery = ref<ChatImage[]>([])
+const search = ref('')
+const renaming = ref<string | null>(null)
+const renameText = ref('')
+const dragOver = ref(false)
+const atBottom = ref(true)
+
+const examples = [
+  { title: 'Create an image', text: 'A cosy reading corner by a rainy window, warm lamp light' },
+  { title: 'Product shot', text: 'A glass bottle of orange juice on a marble table, studio lighting' },
+  { title: 'Poster art', text: 'A retro travel poster of Darjeeling tea gardens at sunrise' },
+  { title: 'Sticker', text: 'A cute cartoon dog sticker with a thick white outline' },
+]
+
+// Pinned first, then by age.
+const groups = computed(() => {
+  const day = 86_400_000
+  const today = new Date().setHours(0, 0, 0, 0)
+  const out: { name: string; items: ChatSession[] }[] = ['Pinned', 'Today', 'Yesterday', 'Previous 7 days', 'Older']
+    .map((name) => ({ name, items: [] }))
+  for (const s of chat.sessions) {
+    // The server sends UTC without a zone.
+    const made = new Date(/[Z+]/.test(s.created_at) ? s.created_at : `${s.created_at}Z`).getTime()
+    const i = s.pinned ? 0 : made >= today ? 1 : made >= today - day ? 2 : made >= today - 7 * day ? 3 : 4
+    out[i].items.push(s)
+  }
+  return out.filter((g) => g.items.length)
+})
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (q) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => chat.fetchSessions(q.trim()), 250)
+})
+
+function scrollDown(smooth = true) {
+  nextTick(() => thread.value?.scrollTo({ top: thread.value.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }))
+}
+function onScroll() {
+  const el = thread.value!
+  atBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+}
+watch(() => chat.messages, () => { if (atBottom.value) scrollDown() }, { deep: true })
+
+function closeSidebarOnPhone() {
+  if (window.innerWidth < 1024) sidebarOpen.value = false
+}
+
+function newChat() {
+  chat.newChat()
+  page.value = 'chat'
+  composer.value?.clear()
+  closeSidebarOnPhone()
+  nextTick(() => composer.value?.focus())
+}
+
+async function openChat(id: string) {
+  page.value = 'chat'
+  atBottom.value = true
+  composer.value?.clear()
+  closeSidebarOnPhone()
+  await chat.open(id)
+  scrollDown(false)
+}
+
+async function openGallery() {
+  page.value = 'images'
+  closeSidebarOnPhone()
+  try { gallery.value = await listChatImages() } catch { notify("Couldn't load your images", { kind: 'error' }) }
+}
+
+async function send(payload: SendPayload) {
+  atBottom.value = true
+  if (await chat.send(payload)) composer.value?.clear()
+}
+
+function startRename(s: ChatSession) {
+  renaming.value = s.id
+  renameText.value = s.title
+}
+function saveRename() {
+  const id = renaming.value
+  renaming.value = null
+  if (id && renameText.value.trim()) chat.update(id, { title: renameText.value.trim() })
+}
+
+async function remove(s: ChatSession) {
+  const ok = await askConfirm({
+    title: 'Delete chat?', message: `"${s.title}" will be removed. Its images stay in your library.`,
+    confirmLabel: 'Delete', danger: true,
+  })
+  if (ok) chat.remove(s.id)
+}
+
+function view(image: ChatImage) {
+  const sid = chat.activeId
+  const list = chat.pictures.length ? chat.pictures : [image]
+  fullScreen.openSet(
+    list.map((i, n) => ({ imageId: i.id, url: i.url, label: `Image ${n + 1}` })),
+    image.id,
+    sid ? (imageId, label) => chat.addImage(sid, imageId, label) : undefined,
+  )
+}
+
+function viewFromGallery(image: ChatImage) {
+  fullScreen.openSet([{ imageId: image.id, url: image.url, label: 'Image' }], image.id, async (imageId, label) => {
+    await openChat(image.session_id!)
+    chat.addImage(image.session_id!, imageId, label)
+  })
+}
+
+const rewrite = (m: ChatMessage) => composer.value?.rewrite(m.id, m.content)
+
+function onDrop(e: DragEvent) {
+  dragOver.value = false
+  composer.value?.addFiles(Array.from(e.dataTransfer?.files ?? []))
+}
+
+function onKey(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
+    e.preventDefault()
+    newChat()
+  }
+}
 
 onMounted(() => {
+  window.addEventListener('keydown', onKey)
   chat.fetchSessions()
-  // auto-resize textarea as user types
-  if (chatContainer.value) {
-    chatContainer.value.scrollTop = chatContainer.value.scrollHeight
-  }
+  if (chat.activeId) openChat(chat.activeId)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
+  clearTimeout(searchTimer)
+  fullScreen.isOpen = false
 })
 
-// Watch messages to auto-scroll
-watch(() => chat.messages.length, () => {
-  nextTick(() => {
-    if (chatContainer.value) {
-      chatContainer.value.scrollTo({ top: chatContainer.value.scrollHeight, behavior: 'smooth' })
-    }
-  })
-})
-
-async function handleSend() {
-  if (!input.value.trim() || chat.isLoading) return
-  const text = input.value
-  input.value = ''
-  await chat.sendMessage(text)
-}
-
-function handleKeydown(e: KeyboardEvent) {
-  // Shift+Enter for new line, Enter for send
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault()
-    handleSend()
-  }
-}
+const nav = 'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-slate-200 transition hover:bg-white/10'
+const small = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white'
 </script>
 
 <template>
-  <div class="flex h-screen bg-[#09090b] text-slate-200 font-sans overflow-hidden">
-    <!-- Sidebar -->
-    <aside class="w-64 bg-[#121217] border-r border-white/5 flex flex-col transition-all duration-300">
-      <div class="p-4">
-        <button @click="chat.createSession()" class="group w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#c81e7a] to-[#a855f7] text-white font-semibold shadow-lg shadow-brand-500/20 hover:shadow-brand-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2">
-          <svg class="w-5 h-5 group-hover:rotate-90 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-          New Chat
-        </button>
-      </div>
-      
-      <div class="flex-1 overflow-y-auto px-3 space-y-1 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
-        <div v-for="s in chat.sessions" :key="s.id" 
-             @click="chat.loadSession(s.id)"
-             class="group relative cursor-pointer px-4 py-3 rounded-xl text-sm truncate transition-all duration-200 flex items-center gap-3 border border-transparent"
-             :class="chat.activeSessionId === s.id 
-               ? 'bg-white/10 text-white font-medium border-white/10 shadow-sm' 
-               : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'">
-          
-          <svg v-if="chat.activeSessionId === s.id" class="w-4 h-4 text-[#c81e7a]" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9z" clip-rule="evenodd"/></svg>
-          <svg v-else class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-          
-          <span class="truncate">{{ s.title || 'New Conversation' }}</span>
+  <div class="relative flex h-[calc(100dvh-6.75rem)] overflow-hidden lg:h-screen"
+    @dragover.prevent="dragOver = true" @dragleave.self="dragOver = false" @drop.prevent="onDrop">
+    <!-- History -->
+    <aside v-if="sidebarOpen" class="absolute inset-y-0 left-0 z-20 flex w-72 flex-col border-r border-white/10 bg-surface-900 lg:static">
+      <div class="space-y-1 p-3">
+        <div class="flex items-center justify-between pb-1">
+          <span class="px-2 font-display font-semibold text-white">Pixora Chat</span>
+          <button type="button" :class="small" aria-label="Hide history" title="Hide history" @click="sidebarOpen = false"><Icon name="panel" /></button>
         </div>
-        <div v-if="chat.sessions.length === 0" class="text-center text-slate-500 text-sm mt-10">
-          No previous chats.
+        <button type="button" :class="nav" title="Ctrl+Shift+O" @click="newChat"><Icon name="pencil" class="text-slate-400" />New chat</button>
+        <button type="button" :class="[nav, page === 'images' ? 'bg-white/10' : '']" @click="openGallery"><Icon name="grid" class="text-slate-400" />Images</button>
+        <div class="relative">
+          <input v-model="search" type="text" placeholder="Search chats" aria-label="Search chats" autocomplete="off"
+            class="w-full rounded-xl border border-white/10 bg-surface-950 py-2 pl-3 pr-9 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-brand-400"
+            @keydown.esc="search = ''" />
+          <button v-if="search" type="button" aria-label="Clear search" title="Clear search"
+            class="absolute right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-slate-300 hover:bg-white/15 hover:text-white"
+            @click="search = ''">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
         </div>
       </div>
 
-      <div class="p-4 border-t border-white/5">
-        <div class="text-xs text-slate-500 text-center">Pixora AI &copy; 2026</div>
+      <div class="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        <section v-for="g in groups" :key="g.name" class="mb-3">
+          <h2 class="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ g.name }}</h2>
+          <div v-for="s in g.items" :key="s.id" class="group flex items-center rounded-xl pr-1"
+            :class="chat.activeId === s.id && page === 'chat' ? 'bg-white/10' : 'hover:bg-white/5'">
+            <input v-if="renaming === s.id" v-model="renameText" aria-label="Chat name" maxlength="255"
+              class="m-1 min-w-0 flex-1 rounded-lg bg-surface-950 px-2 py-1 text-sm outline-none ring-1 ring-brand-400"
+              :ref="(el) => (el as HTMLInputElement | null)?.focus()"
+              @keydown.enter="saveRename" @keydown.esc="renaming = null" @blur="saveRename" />
+            <template v-else>
+              <button type="button" class="min-w-0 flex-1 truncate px-3 py-2 text-left text-sm text-slate-200" @click="openChat(s.id)">{{ s.title }}</button>
+              <div class="flex lg:hidden lg:group-focus-within:flex lg:group-hover:flex">
+                <button type="button" :class="small" :title="s.pinned ? 'Unpin' : 'Pin'" :aria-label="s.pinned ? 'Unpin' : 'Pin'" @click="chat.update(s.id, { pinned: !s.pinned })"><Icon name="star" :size="15" :fill="s.pinned" /></button>
+                <button type="button" :class="small" title="Rename" aria-label="Rename" @click="startRename(s)"><Icon name="pencil" :size="15" /></button>
+                <button type="button" :class="small" title="Delete" aria-label="Delete" @click="remove(s)"><Icon name="close" :size="15" /></button>
+              </div>
+            </template>
+          </div>
+        </section>
+        <p v-if="!chat.sessions.length" class="px-3 pt-4 text-sm text-slate-500">{{ search ? 'No chats match.' : 'No chats yet.' }}</p>
       </div>
     </aside>
 
-    <!-- Main Chat Area -->
-    <main class="flex-1 flex flex-col relative bg-[#09090b]">
-      <!-- Decorative Background Blob -->
-      <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-[#c81e7a]/10 blur-[120px] rounded-full pointer-events-none"></div>
+    <!-- Conversation -->
+    <section class="flex min-w-0 flex-1 flex-col">
+      <header class="flex h-14 shrink-0 items-center gap-2 px-4">
+        <button v-if="!sidebarOpen" type="button" :class="small" aria-label="Show history" title="Show history" @click="sidebarOpen = true"><Icon name="panel" /></button>
+        <button v-if="!sidebarOpen" type="button" :class="small" aria-label="New chat" title="New chat" @click="newChat"><Icon name="pencil" /></button>
+        <h1 class="truncate text-sm font-medium text-slate-300">
+          {{ page === 'images' ? 'Images' : chat.sessions.find((s) => s.id === chat.activeId)?.title ?? 'New chat' }}
+        </h1>
+      </header>
 
-      <!-- Messages -->
-      <div ref="chatContainer" class="flex-1 overflow-y-auto p-6 space-y-8 relative z-10 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
-        
-        <!-- Empty State -->
-        <div v-if="chat.messages.length === 0" class="h-full flex flex-col items-center justify-center text-slate-500 animate-in fade-in duration-500">
-          <div class="w-20 h-20 bg-gradient-to-tr from-[#c81e7a] to-[#a855f7] rounded-2xl flex items-center justify-center mb-6 shadow-xl shadow-brand-500/20 rotate-3 hover:rotate-0 transition-transform duration-300">
-            <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
-          </div>
-          <h1 class="text-4xl font-display font-bold text-white mb-3 tracking-tight">Pixora Agent</h1>
-          <p class="text-lg text-slate-400 max-w-md text-center">How can I help you edit or generate an image today?</p>
-          
-          <!-- Suggestion Chips -->
-          <div class="flex flex-wrap gap-3 mt-8 justify-center">
-            <button @click="input = 'Generate a beautiful sunset over the mountains'; handleSend()" class="px-4 py-2 rounded-full border border-white/10 bg-white/5 hover:bg-white/10 hover:border-[#c81e7a]/50 transition text-sm">Generate a sunset</button>
-            <button @click="input = 'Remove the background from this image'; handleSend()" class="px-4 py-2 rounded-full border border-white/10 bg-white/5 hover:bg-white/10 hover:border-[#c81e7a]/50 transition text-sm">Remove background</button>
-            <button @click="input = 'Make this image look like a watercolor painting'; handleSend()" class="px-4 py-2 rounded-full border border-white/10 bg-white/5 hover:bg-white/10 hover:border-[#c81e7a]/50 transition text-sm">Watercolor style</button>
-          </div>
+      <div v-if="page === 'images'" class="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+        <div class="mx-auto grid max-w-5xl grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+          <figure v-for="img in gallery" :key="img.id" class="overflow-hidden rounded-2xl border border-white/10">
+            <button type="button" aria-label="Open full screen" class="block w-full" @click="viewFromGallery(img)">
+              <img :src="img.url" alt="" loading="lazy" class="aspect-square w-full object-cover transition hover:scale-105" />
+            </button>
+            <figcaption><button type="button" class="w-full py-1.5 text-xs text-slate-400 hover:text-white" @click="openChat(img.session_id!)">Open chat</button></figcaption>
+          </figure>
         </div>
-        
-        <!-- Message Bubbles -->
-        <div v-for="(msg, i) in chat.messages" :key="i" 
-             class="flex gap-4 animate-in slide-in-from-bottom-4 fade-in duration-300" 
-             :class="msg.role === 'user' ? 'justify-end' : 'justify-start'">
-          
-          <!-- Assistant Avatar -->
-          <div v-if="msg.role === 'assistant'" class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#c81e7a] to-[#a855f7] flex-shrink-0 flex items-center justify-center shadow-lg shadow-brand-500/20 mt-1">
-            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-          </div>
-          
-          <!-- Message Content -->
-          <div class="max-w-[75%] rounded-2xl px-5 py-4 text-[15px] leading-relaxed shadow-sm" 
-               :class="msg.role === 'user' 
-                 ? 'bg-gradient-to-r from-[#c81e7a] to-[#a855f7] text-white rounded-tr-sm' 
-                 : 'bg-[#16161a] border border-white/10 text-slate-200 rounded-tl-sm'">
-            {{ msg.content }}
-            
-            <!-- Generated Image Display -->
-            <div v-if="msg.image_id" class="mt-4">
-               <img :src="`/api/images/${msg.image_id}/file`" class="rounded-xl shadow-2xl max-w-full border border-white/20" />
+        <p v-if="!gallery.length" class="pt-16 text-center text-sm text-slate-500">Pictures from your chats will appear here.</p>
+      </div>
+
+      <template v-else>
+        <div ref="thread" class="min-h-0 flex-1 overflow-y-auto px-4" @scroll="onScroll">
+          <div v-if="!chat.messages.length && !chat.loading" class="mx-auto flex h-full max-w-3xl flex-col items-center justify-center gap-8">
+            <div class="text-center">
+              <h2 class="font-display text-4xl font-bold text-white">What are we making today?</h2>
+              <p class="mt-2 text-sm text-slate-400">Describe a picture, attach one to edit, or reply to an earlier result.</p>
+            </div>
+            <div class="grid w-full gap-3 sm:grid-cols-2">
+              <button v-for="x in examples" :key="x.title" type="button"
+                class="rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition hover:border-brand-400/50 hover:bg-white/10"
+                @click="composer?.fill(x.text)">
+                <span class="block text-sm font-medium text-white">{{ x.title }}</span>
+                <span class="mt-1 block text-sm text-slate-400">{{ x.text }}</span>
+              </button>
             </div>
           </div>
+          <div v-else class="mx-auto flex max-w-3xl flex-col gap-6 py-4">
+            <ChatMessageItem v-for="m in chat.messages" :key="m.id" :message="m" :busy="chat.busy"
+              @view="view" @reply="(img) => composer?.replyTo(m, img)" @edit-text="rewrite(m)" @retry="chat.retry(m)" />
+            <div v-if="chat.sending" class="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-brand-400"></div>
+          </div>
+        </div>
 
-          <!-- User Avatar -->
-          <div v-if="msg.role === 'user'" class="w-10 h-10 rounded-xl bg-slate-800 flex-shrink-0 flex items-center justify-center text-sm font-bold shadow-md mt-1">
-            You
-          </div>
+        <div class="relative px-4 pb-3">
+          <button v-if="!atBottom" type="button" aria-label="Scroll to latest" class="absolute -top-12 left-1/2 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border border-white/10 bg-surface-900 text-white shadow-lg" @click="scrollDown()"><Icon name="down" /></button>
+          <ChatComposer ref="composer" :busy="chat.busy" :can-stop="!!chat.running" @send="send" @stop="chat.stop" />
+          <p class="pt-2 text-center text-xs text-slate-500">Pixora can make mistakes. Check the results.</p>
         </div>
-        
-        <!-- Loading Indicator -->
-        <div v-if="chat.isLoading" class="flex gap-4 justify-start animate-in fade-in">
-          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#c81e7a] to-[#a855f7] flex-shrink-0 flex items-center justify-center shadow-lg shadow-brand-500/20">
-            <svg class="w-6 h-6 text-white animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-          </div>
-          <div class="bg-[#16161a] border border-white/10 rounded-2xl rounded-tl-sm px-5 py-4 text-sm text-slate-400 flex items-center gap-2">
-            <span class="flex gap-1">
-              <span class="w-1.5 h-1.5 bg-[#c81e7a] rounded-full animate-bounce [animation-delay:-0.3s]"></span>
-              <span class="w-1.5 h-1.5 bg-[#c81e7a] rounded-full animate-bounce [animation-delay:-0.15s]"></span>
-              <span class="w-1.5 h-1.5 bg-[#c81e7a] rounded-full animate-bounce"></span>
-            </span>
-            Thinking...
-          </div>
-        </div>
-      </div>
+      </template>
+    </section>
 
-      <!-- Input Area -->
-      <div class="p-6 bg-gradient-to-t from-[#09090b] via-[#09090b]/90 to-transparent relative z-10">
-        <div class="max-w-4xl mx-auto relative group">
-          <div class="absolute -inset-0.5 bg-gradient-to-r from-[#c81e7a] to-[#a855f7] rounded-2xl blur opacity-20 group-hover:opacity-40 transition duration-500"></div>
-          
-          <div class="relative flex items-end bg-[#121217] border border-white/10 rounded-2xl p-2 shadow-2xl focus-within:border-[#c81e7a]/50 transition-colors">
-            <textarea 
-              v-model="input" 
-              @keydown="handleKeydown"
-              rows="1"
-              placeholder="Describe what you want to do..." 
-              class="w-full bg-transparent border-none text-white outline-none resize-none px-4 py-3 placeholder-slate-500 max-h-32 scrollbar-thin"
-            ></textarea>
-            
-            <button 
-              @click="handleSend"
-              :disabled="!input.trim() || chat.isLoading"
-              class="m-1 flex items-center justify-center w-10 h-10 bg-gradient-to-r from-[#c81e7a] to-[#a855f7] rounded-xl text-white shadow-lg hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95"
-            >
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"/></svg>
-            </button>
-          </div>
-        </div>
-        <p class="text-center text-xs text-slate-600 mt-3">Pixora AI can make mistakes. Please verify the generated images.</p>
-      </div>
-    </main>
+    <div v-if="dragOver" class="pointer-events-none absolute inset-3 z-30 grid place-items-center rounded-3xl border-2 border-dashed border-brand-400 bg-surface-950/80 text-white">Drop pictures to attach</div>
+    <FullScreenEditor v-if="fullScreen.isOpen" />
   </div>
 </template>
-
-<style scoped>
-/* Custom Scrollbar for a polished look */
-::-webkit-scrollbar {
-  width: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-/* Simple entry animations for a dynamic feel */
-@keyframes slideInFromBottom {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.animate-in {
-  animation: slideInFromBottom 0.3s ease-out forwards;
-}
-</style>

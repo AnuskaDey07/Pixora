@@ -11,8 +11,9 @@ import gc
 import logging
 import secrets
 import torch
-from PIL import Image, ImageOps
+from PIL import Image
 from app.ml.base import MLResult
+from app.ml.colour import match_colour, to_srgb, wants_new_colours
 
 log = logging.getLogger(__name__)
 _pipe = None
@@ -80,14 +81,22 @@ def img2img(image: Image.Image, params: dict) -> MLResult:
             return MLResult(ok=False, error=f"Invalid parameter type: {e}")
         
         # 3. Prepare image
-        image = ImageOps.exif_transpose(image).convert("RGB")
+        image = to_srgb(image).convert("RGB")
+        original = image
         w, h = image.size
         # 1024 px input measured at about 5.8 GB peak VRAM on a 12 GB card, so no smaller cap is needed
         max_side = 1024
         s = min(1.0, max_side / max(w, h))
         image = image.resize((max(256, round(w * s / 16) * 16), max(256, round(h * s / 16) * 16)), Image.LANCZOS)
         
-        prompt = prompt + " Keep everything else exactly the same, including faces, identity, pose and lighting."
+        asked = prompt
+        refs = []
+        for extra in (params.get("reference_images") or [])[:2]:
+            extra = to_srgb(extra).convert("RGB")
+            extra.thumbnail((max_side, max_side), Image.LANCZOS)
+            refs.append(extra)
+        if not refs:
+            prompt = prompt + " Keep everything else exactly the same, including faces, identity, pose and lighting."
         
         if seed < 0:
             seed = secrets.randbelow(2**31 - 1)
@@ -95,13 +104,22 @@ def img2img(image: Image.Image, params: dict) -> MLResult:
         # 4. Run inference
         with torch.inference_mode():
             out = pipe(
-                image=image,
+                image=[image, *refs] if refs else image,
+                width=image.width,
+                height=image.height,
                 prompt=prompt,
                 num_inference_steps=steps,
                 guidance_scale=guidance,
                 generator=torch.Generator(device="cpu").manual_seed(seed)
             ).images[0]
             
+        # Every pass nudges brightness and saturation. Anchor them to the input unless the
+        # request is itself about colour, light or style.
+        if not refs and not wants_new_colours(asked):
+            out = match_colour(out, original)
+        if s >= 1.0 and out.size != (w, h):
+            out = out.resize((w, h), Image.LANCZOS)
+
         elapsed = int((time.time() - start) * 1000)
         
         return MLResult(

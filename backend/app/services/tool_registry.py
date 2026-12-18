@@ -30,6 +30,16 @@ TOOLS: dict[str, dict[str, Any]] = {
         },
         "defaults": {"size": "B", "dataset": "OTS"},
     },
+    "censor": {
+        "desc": "Blur or pixelate the exposed private areas of a person (nudity) so the picture is safe to share.",
+        "params": {"mode": {"enum": ["blur", "pixelate"]}},
+        "defaults": {"mode": "blur"},
+    },
+    "prompt_blur": {
+        "desc": "Blur one named thing in the picture, such as a face, a license plate or the background.",
+        "params": {"prompt": {"type": "str"}},
+        "required": ["prompt"],
+    },
     "detect_objects": {
         "desc": "Detect objects and return labels/boxes (no new image).",
         "params": {"confidence_threshold": {"type": "float", "min": 0.05, "max": 0.95}},
@@ -52,7 +62,13 @@ TOOLS: dict[str, dict[str, Any]] = {
         "gpu": True,
     },
     "img2img": {"desc": "Restyle the image following a prompt.", "params": {"prompt": {"type": "str"}}, "required": ["prompt"], "gpu": True},
-    "inpaint": {"desc": "Edit part of the image following a prompt.", "params": {"prompt": {"type": "str"}}, "required": ["prompt"], "gpu": True},
+    "compose_bg": {
+        "desc": "Put the cut-out subject (after remove_bg) on a new background: a colour or a described scene.",
+        "params": {"prompt": {"type": "str"}},
+        "required": ["prompt"],
+        "gpu": True,
+    },
+    # inpaint is Studio only: it needs a painted mask, which chat cannot provide
     "controlnet": {"desc": "Guided generation from the image structure.", "params": {"prompt": {"type": "str"}}, "required": ["prompt"], "gpu": True},
 }
 

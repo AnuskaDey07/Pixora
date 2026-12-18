@@ -21,8 +21,10 @@ JOB_TYPE_QUEUE = {
     "img2img":         "gpu",
     "inpaint":         "gpu",
     "controlnet":      "gpu",
+    "compose_bg":      "gpu",
     "dehaze":          "ml",
     "prompt_blur":     "ml",
+    "censor":          "ml",
 }
 
 
@@ -39,8 +41,10 @@ JOB_TYPE_TASK = {
     "img2img":         "app.tasks.generate.img2img_task",
     "inpaint":         "app.tasks.generate.inpaint_task",
     "controlnet":      "app.tasks.generate.controlnet_task",
+    "compose_bg":      "app.tasks.generate.compose_bg_task",
     "dehaze": "app.tasks.detect.dehaze_task",
     "prompt_blur": "app.tasks.detect.prompt_blur_task",
+    "censor": "app.tasks.detect.censor_task",
 }
 
 

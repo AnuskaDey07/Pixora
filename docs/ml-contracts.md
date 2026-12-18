@@ -45,14 +45,17 @@ Weights are not in git: place `<dataset>-MB-TaylorFormer-<size>.pth` in `backend
 
 ---
 
-### inpaint(image, mask, params)
+### inpaint(image, params)  # Erase or replace
 
 Params:
-- prompt (str)
-- steps (int, default 30)
-- guidance (float, default 7.5)
+- mask (str, required): base64 PNG, data URI allowed. White = change.
+- prompt (str, optional): what to put there. Empty = erase.
+- seed (int, default -1 = random)
 
-Returns: MLResult.output = RGB PIL.Image, same size as input.
+Returns: MLResult.output = PIL.Image, same size as input. Only the masked area (with a soft edge) changes.
+
+Model: FLUX.2 klein, picked by `INPAINT_MODEL`: `4b` (default, Apache 2.0) or `9b`
+(non-commercial licence, local testing only; needs `HF_TOKEN`).
 
 ---
 
