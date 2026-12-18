@@ -1,72 +1,161 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import * as chatApi from '@/api/chat'
+import type { ChatImage, ChatMessage, ChatSession, SendPayload } from '@/api/chat'
+import { notify } from '@/composables/useToast'
 
-export interface ChatMessage {
-  id?: string
-  role: 'user' | 'assistant'
-  content: string
-  image_id?: string
-  tool_used?: string
-}
-
-export interface ChatSession {
-  id: string
-  title: string
-}
+const POLL_MS = 1500
+const GIVE_UP_MS = 900_000
 
 export const useChatStore = defineStore('chat', () => {
   const sessions = ref<ChatSession[]>([])
-  const activeSessionId = ref<string | null>(null)
+  const activeId = ref<string | null>(null)
   const messages = ref<ChatMessage[]>([])
-  const isLoading = ref(false)
+  const sending = ref(false)
+  const loading = ref(false)
+  const following = new Set<string>()
 
-  async function fetchSessions() {
-    const res = await fetch('/api/chat/sessions', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
-    if (res.ok) sessions.value = await res.json()
+  const running = computed(() => messages.value.find((m) => m.status === 'running') ?? null)
+  const busy = computed(() => sending.value || !!running.value)
+  /** Every picture in the open conversation, oldest first. */
+  const pictures = computed<ChatImage[]>(() => {
+    const seen = new Map<string, ChatImage>()
+    for (const m of messages.value) for (const i of m.images) seen.set(i.id, i)
+    return [...seen.values()]
+  })
+
+  const reason = (e: any): string => e?.response?.data?.error ?? e?.message ?? 'Something went wrong'
+  const fail = (e: unknown) => notify(reason(e), { kind: 'error' })
+
+  async function fetchSessions(q = '') {
+    try { sessions.value = await chatApi.listSessions(q) } catch (e) { fail(e) }
   }
 
-  async function createSession() {
-    const res = await fetch('/api/chat/sessions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
-      body: JSON.stringify({ title: 'New Chat' })
-    })
-    if (res.ok) {
-      const data = await res.json()
-      sessions.value.unshift(data)
-      activeSessionId.value = data.id
-      messages.value = []
-      return data.id
-    }
+  function put(sid: string, message: ChatMessage) {
+    if (activeId.value !== sid) return
+    const i = messages.value.findIndex((m) => m.id === message.id)
+    if (i >= 0) messages.value[i] = message
+    else messages.value.push(message)
   }
 
-  async function loadSession(id: string) {
-    activeSessionId.value = id
-    const res = await fetch(`/api/chat/sessions/${id}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
-    if (res.ok) messages.value = await res.json()
-  }
-
-  async function sendMessage(content: string) {
-    if (!activeSessionId.value) await createSession()
-    
-    // Add user message to UI immediately
-    messages.value.push({ role: 'user', content })
-    isLoading.value = true
-
+  /** Keep a reply moving until it finishes, fails or is stopped. */
+  async function follow(sid: string, message: ChatMessage) {
+    if (message.status !== 'running' || following.has(message.id)) return
+    following.add(message.id)
+    const started = Date.now()
+    let errors = 0
+    let current = message
     try {
-      const res = await fetch(`/api/chat/sessions/${activeSessionId.value}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
-        body: JSON.stringify({ content })
-      })
-      if (res.ok) {
-        const data = await res.json()
-        messages.value.push(data)
+      while (current.status === 'running' && activeId.value === sid && Date.now() - started < GIVE_UP_MS) {
+        try {
+          const next = await chatApi.messageAction(sid, current.id, 'advance')
+          if (messages.value.find((m) => m.id === next.id)?.status === 'stopped') return
+          put(sid, next)
+          current = next
+          errors = 0
+        } catch (e) {
+          if (++errors > 4) throw e
+        }
+        if (current.status === 'running') await new Promise((r) => setTimeout(r, POLL_MS))
       }
+    } catch (e) {
+      fail(e)
     } finally {
-      isLoading.value = false
+      following.delete(message.id)
     }
   }
 
-  return { sessions, activeSessionId, messages, isLoading, fetchSessions, createSession, loadSession, sendMessage }
+  function newChat() {
+    activeId.value = null
+    messages.value = []
+  }
+
+  async function open(id: string) {
+    activeId.value = id
+    messages.value = []
+    loading.value = true
+    try {
+      const list = await chatApi.listMessages(id)
+      if (activeId.value !== id) return
+      messages.value = list
+      list.forEach((m) => follow(id, m))
+    } catch (e) {
+      fail(e)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function ensureSession(): Promise<string> {
+    if (activeId.value) return activeId.value
+    const session = await chatApi.createSession()
+    sessions.value.unshift(session)
+    activeId.value = session.id
+    return session.id
+  }
+
+  async function send(payload: SendPayload): Promise<boolean> {
+    if (busy.value) return false
+    sending.value = true
+    try {
+      const sid = await ensureSession()
+      const data = await chatApi.sendMessage(sid, payload)
+      const i = sessions.value.findIndex((s) => s.id === sid)
+      if (i >= 0) sessions.value[i] = data.session
+      if (activeId.value !== sid) return true
+      if (payload.replace_from) {
+        const from = messages.value.findIndex((m) => m.id === payload.replace_from)
+        if (from >= 0) messages.value.splice(from)
+      }
+      messages.value.push(data.user, data.assistant)
+      follow(sid, data.assistant)
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    } finally {
+      sending.value = false
+    }
+  }
+
+  async function stop() {
+    const m = running.value
+    const sid = activeId.value
+    if (!m || !sid) return
+    try { put(sid, await chatApi.messageAction(sid, m.id, 'stop')) } catch (e) { fail(e) }
+  }
+
+  async function retry(m: ChatMessage) {
+    const sid = activeId.value
+    if (!sid || busy.value) return
+    try {
+      const reply = await chatApi.messageAction(sid, m.id, 'retry')
+      put(sid, reply)
+      follow(sid, reply)
+    } catch (e) { fail(e) }
+  }
+
+  async function addImage(sid: string, imageId: string, label: string) {
+    try { put(sid, await chatApi.addImage(sid, imageId, label)) } catch (e) { fail(e) }
+  }
+
+  async function update(id: string, changes: Partial<Pick<ChatSession, 'title' | 'pinned'>>) {
+    try {
+      const next = await chatApi.updateSession(id, changes)
+      sessions.value = sessions.value.map((s) => (s.id === id ? next : s))
+    } catch (e) { fail(e) }
+  }
+
+  async function remove(id: string) {
+    try {
+      await chatApi.deleteSession(id)
+      sessions.value = sessions.value.filter((s) => s.id !== id)
+      if (activeId.value === id) newChat()
+    } catch (e) { fail(e) }
+  }
+
+  return {
+    sessions, activeId, messages, sending, loading, running, busy, pictures,
+    fetchSessions, newChat, open, send, stop, retry, addImage, update, remove,
+  }
 })

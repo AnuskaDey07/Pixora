@@ -19,6 +19,19 @@ def _load(job_id: str):
     return job, image
 
 
+def _references(ids, user_id) -> list:
+    """Extra input pictures for an edit. Only the job owner's images are read."""
+    out = []
+    for image_id in (ids or [])[:2]:
+        record = ImageModel.query.filter_by(id=image_id, user_id=user_id).first()
+        if record is None:
+            continue
+        img = Image.open(io.BytesIO(storage.download_bytes("uploads", record.original_key)))
+        img.load()
+        out.append(img)
+    return out
+
+
 def _run_generate(fn, job_id: str, needs_image: bool) -> str:
     job, image = _load(job_id)
     if job is None:
@@ -36,7 +49,13 @@ def _run_generate(fn, job_id: str, needs_image: bool) -> str:
             src = Image.open(io.BytesIO(raw))
             src.load()
 
-        result = fn(src, job.params or {}) if src else fn(None, job.params or {})
+        params = dict(job.params or {})
+        params.pop("reference_images", None)
+        refs = _references(params.pop("reference_image_ids", None), job.user_id)
+        if refs:
+            params["reference_images"] = refs
+
+        result = fn(src, params) if src else fn(None, params)
         if not result.ok or result.output is None:
             jobs.mark_failed(job, error=result.error or "ml_error")
             return "failed"

@@ -1,0 +1,52 @@
+from types import SimpleNamespace
+
+import pytest
+
+from app.services import chat_router
+
+IMAGE = SimpleNamespace(width=800, height=600)
+
+
+@pytest.fixture(autouse=True)
+def settings(monkeypatch):
+    monkeypatch.setenv("GPU_ENABLED", "true")
+    for key in ("PLANNER_BASE_URL", "PLANNER_API_KEY", "PLANNER_MODEL"):
+        monkeypatch.delenv(key, raising=False)
+
+
+def tools(text, image=None, **kwargs):
+    return [s["tool"] for s in chat_router.route(text, image=image, **kwargs)["steps"]]
+
+
+@pytest.mark.parametrize("text,image,expected", [
+    ("a cat on a red roof", None, ["generate"]),
+    ("generate a foggy mountain", IMAGE, ["generate"]),
+    ("make it look like a watercolour", IMAGE, ["img2img"]),
+    ("add fog to the valley", IMAGE, ["img2img"]),
+    ("remove the car", IMAGE, ["img2img"]),
+    ("remove the background", IMAGE, ["remove_bg"]),
+    ("remove the background then convert to webp", IMAGE, ["remove_bg", "convert"]),
+    ("what is in this photo?", IMAGE, ["detect_objects"]),
+    ("hello", None, []),
+    ("what can you do?", None, []),
+    ("remove the background", None, []),
+])
+def test_routing(text, image, expected):
+    assert tools(text, image) == expected
+
+
+def test_scale_keeps_shape():
+    step = chat_router.route("make it half the size", image=IMAGE)["steps"][0]
+    assert step == {"tool": "resize", "params": {"width": 400, "height": 300}}
+
+
+def test_aspect_and_style():
+    params = chat_router.route("a lake", options={"aspect": "16:9", "style": "anime"})["steps"][0]["params"]
+    assert (params["width"], params["height"]) == (1344, 768)
+    assert params["prompt"] == "a lake, in anime style"
+
+
+def test_without_gpu(monkeypatch):
+    monkeypatch.setenv("GPU_ENABLED", "false")
+    result = chat_router.route("a lake")
+    assert result["steps"] == [] and "GPU" in result["reply"]

@@ -14,6 +14,7 @@ class ChatSession(db.Model):
     id = db.Column(UUID(as_uuid=False), primary_key=True, default=generate_uuid)
     user_id = db.Column(UUID(as_uuid=False), db.ForeignKey("users.id"), nullable=False)
     title = db.Column(db.String(255), default="New Chat")
+    pinned = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
     messages = db.relationship("ChatMessage", backref="session", cascade="all, delete-orphan", order_by="ChatMessage.created_at")
@@ -29,5 +30,7 @@ class ChatMessage(db.Model):
     
     image_id = db.Column(UUID(as_uuid=False), nullable=True) 
     tool_used = db.Column(db.String(50), nullable=True)
+    # user: attachments and options. assistant: plan, progress and result images.
+    meta = db.Column(db.JSON, nullable=True)
     
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))

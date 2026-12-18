@@ -15,6 +15,7 @@ export interface Version {
   url: string
   imageId: string | null // null until the job result is saved to the library
   jobId: string | null
+  from?: number // the version this one was made from
 }
 
 export interface OpenOptions {
@@ -25,6 +26,8 @@ export interface OpenOptions {
 }
 
 const TIMEOUT_MS = 600_000
+
+type Apply = (imageId: string, label: string) => unknown
 
 export const useFullScreenStore = defineStore('fullscreen', () => {
   const isOpen = ref(false)
@@ -38,6 +41,7 @@ export const useFullScreenStore = defineStore('fullscreen', () => {
   let nextKey = 1
   let openedKey = 0
   let edited = false
+  let apply: Apply | null = null // where the chosen picture goes on close; null = Studio
   let run = 0 // goes up to drop the edit that is running
   let runningJob: string | null = null
   const blobs = new Map<number, string>()
@@ -55,7 +59,21 @@ export const useFullScreenStore = defineStore('fullscreen', () => {
     versions.value = []
   }
 
+  /** Open a set of library pictures, such as all the pictures of a chat. */
+  function openSet(list: { imageId: string; url: string; label: string }[], selected: string, onApply?: Apply) {
+    reset()
+    for (const v of list) add({ ...v, jobId: null })
+    const start = versions.value.find((v) => v.imageId === selected) ?? versions.value[0]
+    if (!start) return
+    activeKey.value = openedKey = start.key
+    edited = false
+    apply = onApply ?? (() => {})
+    error.value = null
+    isOpen.value = true
+  }
+
   function open(o: OpenOptions) {
+    apply = null
     const { imageId, result } = o
     const sameHistory = versions.value.some(
       (v) => (imageId && v.imageId === imageId) || (result && v.jobId === result.jobId),
@@ -128,6 +146,7 @@ export const useFullScreenStore = defineStore('fullscreen', () => {
     const base = active.value
     if (!base || busy.value) return false
     const id = ++run
+    const from = router.currentRoute.value.fullPath
     busy.value = label
     error.value = null
     try {
@@ -145,7 +164,7 @@ export const useFullScreenStore = defineStore('fullscreen', () => {
         if (id !== run) return false
 
         if (current.status === 'done' && current.result_url) {
-          const made = add({ label, url: current.result_url, imageId: null, jobId: job.id })
+          const made = add({ label, url: current.result_url, imageId: null, jobId: job.id, from: base.key })
           if (activeKey.value === base.key) activeKey.value = made.key
           edited = true
           if (!isOpen.value) {
@@ -156,7 +175,7 @@ export const useFullScreenStore = defineStore('fullscreen', () => {
                 if (!versions.value.some((v) => v.key === made.key)) return
                 activeKey.value = made.key
                 isOpen.value = true
-                router.push({ name: 'editor', query: router.currentRoute.value.query })
+                router.push(from)
               },
             })
           }
@@ -192,7 +211,7 @@ export const useFullScreenStore = defineStore('fullscreen', () => {
       )
       addToLibrary(record)
       if (id !== run) return false
-      const made = add({ label, url: record.original_url!, imageId: record.id, jobId: null })
+      const made = add({ label, url: record.original_url!, imageId: record.id, jobId: null, from: base.key })
       blobs.set(made.key, URL.createObjectURL(blob))
       activeKey.value = made.key
       edited = true
@@ -202,6 +221,34 @@ export const useFullScreenStore = defineStore('fullscreen', () => {
       return false
     } finally {
       if (id === run) busy.value = null
+    }
+  }
+
+  /** Run a detection tool and return what it found. No new picture. */
+  async function analyse(type: string, label: string): Promise<Record<string, any> | null> {
+    const base = active.value
+    if (!base || busy.value) return null
+    const id = ++run
+    busy.value = label
+    error.value = null
+    try {
+      const imageId = await ensureSaved(base)
+      const job = await useJobsStore().create({ type, image_id: imageId, params: {} })
+      runningJob = job.id
+      const started = Date.now()
+      while (id === run && Date.now() - started < TIMEOUT_MS) {
+        await new Promise((r) => setTimeout(r, 1500))
+        const current = await jobsApi.getJob(job.id)
+        if (id !== run) break
+        if (current.status === 'done') return current.meta
+        if (current.status === 'failed' || current.status === 'timeout') throw new Error(current.error ?? current.status)
+      }
+      return null
+    } catch (e) {
+      if (id === run) error.value = message(e)
+      return null
+    } finally {
+      if (id === run) { busy.value = null; runningJob = null }
     }
   }
 
@@ -220,6 +267,7 @@ export const useFullScreenStore = defineStore('fullscreen', () => {
     if (!v || (!edited && v.key === openedKey)) return
     try {
       const id = await ensureSaved(v)
+      if (apply) { await apply(id, v.label); return }
       useEditorStore().setImage(id)
       router.replace({ query: { ...router.currentRoute.value.query, image: id } })
     } catch {
@@ -227,5 +275,5 @@ export const useFullScreenStore = defineStore('fullscreen', () => {
     }
   }
 
-  return { isOpen, versions, activeKey, active, busy, error, open, close, load, show, runJob, addEdited, cancel }
+  return { isOpen, versions, activeKey, active, busy, error, open, openSet, close, load, show, runJob, addEdited, analyse, cancel }
 })

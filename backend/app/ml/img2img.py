@@ -87,7 +87,13 @@ def img2img(image: Image.Image, params: dict) -> MLResult:
         s = min(1.0, max_side / max(w, h))
         image = image.resize((max(256, round(w * s / 16) * 16), max(256, round(h * s / 16) * 16)), Image.LANCZOS)
         
-        prompt = prompt + " Keep everything else exactly the same, including faces, identity, pose and lighting."
+        refs = []
+        for extra in (params.get("reference_images") or [])[:2]:
+            extra = ImageOps.exif_transpose(extra).convert("RGB")
+            extra.thumbnail((max_side, max_side), Image.LANCZOS)
+            refs.append(extra)
+        if not refs:
+            prompt = prompt + " Keep everything else exactly the same, including faces, identity, pose and lighting."
         
         if seed < 0:
             seed = secrets.randbelow(2**31 - 1)
@@ -95,7 +101,9 @@ def img2img(image: Image.Image, params: dict) -> MLResult:
         # 4. Run inference
         with torch.inference_mode():
             out = pipe(
-                image=image,
+                image=[image, *refs] if refs else image,
+                width=image.width,
+                height=image.height,
                 prompt=prompt,
                 num_inference_steps=steps,
                 guidance_scale=guidance,
