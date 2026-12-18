@@ -47,7 +47,7 @@ async function submit() {
 
       <form @submit.prevent="submit" class="mt-6 space-y-4">
         <div>
-          <label for="login-email" class="block text-xs uppercase tracking-wide text-slate-400">Email</label>
+          <label for="login-email" class="block text-xs text-slate-400">Email</label>
           <input
             id="login-email"
             v-model="email"
@@ -59,7 +59,7 @@ async function submit() {
         </div>
 
         <div>
-          <label for="login-password" class="block text-xs uppercase tracking-wide text-slate-400">Password</label>
+          <label for="login-password" class="block text-xs text-slate-400">Password</label>
           <PasswordInput id="login-password" v-model="password" required :minlength="8" autocomplete="current-password"
             input-class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
         </div>

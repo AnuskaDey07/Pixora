@@ -7,7 +7,7 @@ import { useVoice } from '@/composables/useVoice'
 import type { Shape } from '@/composables/maskStrokes'
 import { MASK_SIDE, drawStrokes, maskDataUrl, type Stroke } from '@/composables/maskStrokes'
 
-type Mode = 'hand' | 'markup' | 'comment' | 'erase' | 'crop' | 'resize' | 'adjust' | 'more'
+type Mode = 'hand' | 'markup' | 'comment' | 'erase' | 'crop' | 'resize' | 'adjust' | 'more' | 'blur'
 interface Box { x: number; y: number; w: number; h: number } // fractions of the picture
 
 const fs = useFullScreenStore()
@@ -356,6 +356,52 @@ async function applyAdjust() {
   if (await fs.addEdited(await toWebp(el), 'Adjusted')) done()
 }
 
+// --- Blur by hand ---
+const blurKind = ref<'blur' | 'pixelate'>('blur')
+
+async function applyBlur() {
+  const { w, h } = natural.value
+  const make = () => {
+    const el = document.createElement('canvas')
+    el.width = w
+    el.height = h
+    return el
+  }
+  const base = make()
+  const bctx = base.getContext('2d')!
+  bctx.drawImage(imgEl.value!, 0, 0)
+
+  // The softened copy of the whole picture, cut down to the painted area.
+  const soft = make()
+  const sctx = soft.getContext('2d')!
+  if (blurKind.value === 'pixelate') {
+    const tiny = document.createElement('canvas')
+    const block = Math.max(12, Math.round(Math.max(w, h) / 40))
+    tiny.width = Math.max(1, Math.round(w / block))
+    tiny.height = Math.max(1, Math.round(h / block))
+    tiny.getContext('2d')!.drawImage(imgEl.value!, 0, 0, tiny.width, tiny.height)
+    sctx.imageSmoothingEnabled = false
+    sctx.drawImage(tiny, 0, 0, w, h)
+  } else {
+    sctx.filter = `blur(${Math.max(w, h) / 45}px)`
+    sctx.drawImage(imgEl.value!, 0, 0)
+  }
+  const cut = make().getContext('2d')!
+  cut.scale(w / maskSize.value[0], h / maskSize.value[1])
+  drawStrokes(cut, strokes.value, '#000')
+  cut.setTransform(1, 0, 0, 1, 0, 0)
+  cut.globalCompositeOperation = 'source-in'
+  cut.drawImage(soft, 0, 0)
+  bctx.drawImage(cut.canvas, 0, 0)
+  if (await fs.addEdited(await toWebp(base), 'Blurred')) done()
+}
+
+async function censorPrivate() {
+  mode.value = 'hand'
+  clearSelection()
+  await fs.runJob('censor', { mode: blurKind.value }, 'Private areas blurred')
+}
+
 // --- Rotate and flip ---
 async function turn(kind: 'left' | 'right' | 'flip') {
   const { w, h } = natural.value
@@ -629,6 +675,7 @@ const tools: { id: Mode | 'remove_bg'; label: string; icon: string }[] = [
   { id: 'markup', label: 'Markup', icon: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z' },
   { id: 'comment', label: 'Comment', icon: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' },
   { id: 'remove_bg', label: 'Remove BG', icon: 'M3 3h18v18H3zM3 15l12-12M9 21L21 9' },
+  { id: 'blur', label: 'Blur', icon: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z' },
   { id: 'erase', label: 'Erase', icon: 'M7 21h14M5 13l8-8a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3l-9 9H8l-3-3a2 2 0 0 1 0-4zM9 9l6 6' },
   { id: 'crop', label: 'Crop', icon: 'M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2' },
   { id: 'resize', label: 'Resize', icon: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7' },
@@ -698,11 +745,11 @@ const plain = 'h-9 rounded-full px-3 text-sm text-slate-300 transition hover:bg-
             <img :src="beforeSrc" alt="Before" class="absolute inset-0 h-full w-full bg-surface-950 object-contain" :style="{ clipPath: `inset(0 ${100 - split}% 0 0)` }" />
             <div class="absolute inset-y-0 w-0.5 bg-white shadow" :style="{ left: split + '%' }"></div>
           </div>
-          <div v-for="(b, i) in boxes" :key="i" class="pointer-events-none absolute border-2 border-cyan-400" :style="percent(b.box)">
-            <span class="absolute left-0 top-0 whitespace-nowrap bg-cyan-400 px-1 text-[11px] font-semibold text-black">{{ b.label }}</span>
+          <div v-for="(b, i) in boxes" :key="i" class="pointer-events-none absolute border-2 border-brand-400" :style="percent(b.box)">
+            <span class="absolute left-0 top-0 whitespace-nowrap bg-brand-400 px-1 text-[11px] font-semibold text-black">{{ b.label }}</span>
           </div>
-          <canvas v-show="mode === 'markup' || mode === 'erase'" ref="canvas" :width="maskSize[0]" :height="maskSize[1]"
-            class="absolute inset-0 h-full w-full" :class="mode === 'erase' ? 'opacity-50' : ''" />
+          <canvas v-show="mode === 'markup' || mode === 'erase' || mode === 'blur'" ref="canvas" :width="maskSize[0]" :height="maskSize[1]"
+            class="absolute inset-0 h-full w-full" :class="mode === 'erase' || mode === 'blur' ? 'opacity-50' : ''" />
           <div v-if="mode === 'comment' && box" class="pointer-events-none absolute border-2 border-brand-400 bg-brand-500/20" :style="percent(box)" />
           <div v-if="mode === 'crop'" class="absolute inset-0 overflow-hidden">
             <div data-handle="move" class="absolute cursor-move border border-white shadow-[0_0_0_9999px_rgba(12,8,32,0.7)]" :style="percent(crop)" />
@@ -755,6 +802,14 @@ const plain = 'h-9 rounded-full px-3 text-sm text-slate-300 transition hover:bg-
           <button v-if="mode === 'markup'" type="button" :class="apply" :disabled="!strokes.length" @click="applyMarkup">Apply</button>
           <button v-else type="button" :class="apply" :disabled="!canSend" @click="send">{{ prompt.trim() ? 'Replace' : 'Erase' }}</button>
         </template>
+        <template v-else-if="mode === 'blur'">
+          <span class="text-sm text-slate-400">Paint over what to hide.</span>
+          <button v-for="k in (['blur', 'pixelate'] as const)" :key="k" type="button" :aria-pressed="blurKind === k" :class="[plain, blurKind === k ? 'bg-white/15 text-white' : '']" @click="blurKind = k">{{ k === 'blur' ? 'Soft blur' : 'Pixelate' }}</button>
+          <label class="flex items-center gap-2 text-xs text-slate-400">Brush
+            <input v-model.number="brush" type="range" min="4" max="120" class="w-28 accent-brand-500" /></label>
+          <button type="button" :class="plain" :disabled="!strokes.length" @click="strokes = strokes.slice(0, -1)">Undo</button>
+          <button type="button" :class="apply" :disabled="!strokes.length" @click="applyBlur">Apply</button>
+        </template>
         <template v-else-if="mode === 'comment'">
           <span class="text-sm text-slate-400">{{ box ? 'Describe the change below.' : 'Drag a box over the part to change.' }}</span>
         </template>
@@ -778,6 +833,7 @@ const plain = 'h-9 rounded-full px-3 text-sm text-slate-300 transition hover:bg-
           <span v-else class="text-sm text-slate-400">This browser can't apply adjustments. Try Chrome, Edge or Firefox.</span>
         </template>
         <template v-else-if="mode === 'more'">
+          <button type="button" :class="plain" title="Finds exposed private areas and blurs them" @click="censorPrivate">Blur private areas</button>
           <button type="button" :class="plain" @click="dehaze">Dehaze</button>
           <button type="button" :class="plain" @click="runAnalysis('detect_objects', 'Find objects')">Find objects</button>
           <button type="button" :class="plain" @click="runAnalysis('detect_ai', 'AI-made check')">AI-made check</button>

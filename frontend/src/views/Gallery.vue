@@ -154,7 +154,7 @@ function findSimilar(id: string) {
           <ImageCard v-for="img in images.items" :key="img.id" :image="img" @delete="handleDelete">
             <div class="flex gap-2">
               <RouterLink :to="{ name: 'editor', query: { image: img.id } }"
-                class="flex-1 rounded-xl bg-violet-800/70 py-3 text-center text-sm font-semibold hover:bg-violet-700">Edit</RouterLink>
+                class="flex-1 rounded-xl bg-brand-900/70 py-3 text-center text-sm font-semibold hover:bg-brand-700">Edit</RouterLink>
               <button @click="findSimilar(img.id)"
                 class="flex-1 rounded-xl border border-slate-700 py-3 text-sm hover:border-brand-500">Similar</button>
             </div>

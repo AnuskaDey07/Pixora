@@ -27,12 +27,29 @@ def tools(text, image=None, **kwargs):
     ("remove the background", IMAGE, ["remove_bg"]),
     ("remove the background then convert to webp", IMAGE, ["remove_bg", "convert"]),
     ("what is in this photo?", IMAGE, ["detect_objects"]),
+    ("blur the private regions", IMAGE, ["censor"]),
+    ("censor the nudity", IMAGE, ["censor"]),
+    ("pixelate the explicit parts", IMAGE, ["censor"]),
+    ("blur the face", IMAGE, ["prompt_blur"]),
+    ("blur the background", IMAGE, ["img2img"]),
+    # a new subject is a new image, even when a picture is open
+    ("a red sports car at sunset", IMAGE, ["generate"]),
+    ("a dog by a lake", IMAGE, ["generate"]),
     ("hello", None, []),
     ("what can you do?", None, []),
     ("remove the background", None, []),
 ])
 def test_routing(text, image, expected):
     assert tools(text, image) == expected
+
+
+def test_a_picked_picture_is_edited_whatever_the_words():
+    assert tools("a red sports car", IMAGE, explicit=True) == ["img2img"]
+
+
+def test_blur_mode_and_target():
+    assert chat_router.route("pixelate the nudity", image=IMAGE)["steps"][0]["params"] == {"mode": "pixelate"}
+    assert chat_router.route("blur the license plate", image=IMAGE)["steps"][0]["params"] == {"prompt": "license plate"}
 
 
 def test_scale_keeps_shape():

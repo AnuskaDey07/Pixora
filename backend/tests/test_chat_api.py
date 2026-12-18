@@ -152,6 +152,30 @@ def test_stop_retry_edit_rename_search_delete(chat):
     assert from_client.status_code == 404
 
 
+def test_new_prompt_after_a_picture_is_a_new_image(chat):
+    chat.finish(chat.send("a red boat")["assistant"])
+    chat.finish(chat.send("a green forest")["assistant"])
+    assert Job.query.filter_by(user_id=chat.user.id, type="generate").count() == 2
+    assert Job.query.filter_by(user_id=chat.user.id, type="img2img").count() == 0
+
+
+def test_reply_edits_the_picture_it_points_at(chat):
+    first = chat.finish(chat.send("a red boat")["assistant"])
+    chat.finish(chat.send("a green forest")["assistant"])
+    sent = chat.send("same but at night", reply_to=first["id"])
+    assert sent["user"]["reply"]["image"]["id"] == first["images"][0]["id"]
+    chat.finish(sent["assistant"])
+    job = Job.query.filter_by(user_id=chat.user.id, type="img2img").one()
+    assert str(job.image_id) == first["images"][0]["id"]
+    assert chat.get(f"/sessions/{chat.id}")[-2]["reply"] is not None
+
+
+def test_reply_to_a_message_from_another_chat_is_refused(chat):
+    other = chat.post("/sessions").get_json()["id"]
+    message = chat.post(f"/sessions/{other}/messages", content="a hill").get_json()["assistant"]
+    assert chat.post(f"/sessions/{chat.id}/messages", content="x", reply_to=message["id"]).status_code == 404
+
+
 def test_other_users_images_are_refused(chat):
     other = User(email=f"{uuid.uuid4().hex}@example.com", password_hash="x")
     db.session.add(other)

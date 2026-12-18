@@ -31,6 +31,18 @@ _TOOL_WORDS = re.compile(
     r"\d+\s*(px|pixels)|\d+\s*[x×]\s*\d+|twice|double|\bhalf\b|bigger|smaller|"
     r"\b(png|jpe?g|webp)\b|nsfw|explicit|ai[- ]?(generated|made)|made by ai|is (this|it) (ai|fake|real)|"
     r"\bdetect|what('s| is| are).{0,12}\b(in|on)\b|find .{0,12}objects?", re.I)
+_PRIVATE = (r"private|nsfw|nud(e|ity)|naked|explicit|sensitive|intimate|genital|breast|nipple|"
+            r"butt|inappropriate|adult|uncovered|exposed|nsfw")
+_CENSOR = re.compile(rf"\b(blur|censor|pixelate|pixelise|pixelize|mosaic|cover|hide|mask)\b.{{0,40}}({_PRIVATE})|"
+                     rf"({_PRIVATE}).{{0,40}}\b(blur|censor|pixelate|pixelise|pixelize|mosaic|cover|hide|mask)", re.I)
+_CENSOR_BARE = re.compile(r"^(please )?(censor|make) (this|it|the (image|photo|picture))( safe| sfw)?[\s.!]*$|^censor\b", re.I)
+_BLUR = re.compile(r"^(please |can you |could you )?(blur|pixelate|pixelise|pixelize)\s+(out\s+)?(?:the |a |an |his |her |their |my )?(?P<what>[\w\- ]{2,40}?)[\s.!]*$", re.I)
+# Words that make a request about the picture on screen. Without one, a new prompt is a new image.
+_EDITS = re.compile(
+    r"^(please |can you |could you )?(make|turn|change|add|remove|replace|put|give|apply|convert|brighten|darken|"
+    r"colou?r|fix|enhance|rotate|erase|delete|swap|restyle|edit|improve|increase|decrease|keep|move|blur|sharpen|smooth|"
+    r"more|less|now|also|and|but)\b|"
+    r"\b(it|this|that|these|those|the (image|photo|picture)|him|her|them)\b|\b(style|look like|looks like)\b", re.I)
 _QUESTION = re.compile(r"^(what|how|why|who|when|where|are you|do you|can you help|help)\b", re.I)
 
 
@@ -69,7 +81,8 @@ def _edit(prompt: str) -> dict:
     return _checked([{"tool": "img2img", "params": {"prompt": prompt}}])
 
 
-def route(text: str, image=None, history=(), options: dict | None = None, references: int = 0) -> dict:
+def route(text: str, image=None, history=(), options: dict | None = None, references: int = 0,
+          explicit: bool = False) -> dict:
     """-> {"reply": str, "steps": [{"tool": str, "params": dict}]}"""
     options = options or {}
     text = text.strip()
@@ -85,6 +98,13 @@ def route(text: str, image=None, history=(), options: dict | None = None, refere
     if references and image is not None:
         return _edit(styled)
 
+    if image is not None and (_CENSOR.search(text) or _CENSOR_BARE.match(text)):
+        mode = "pixelate" if re.search(r"pixel|mosaic", text, re.I) else "blur"
+        return {"reply": "", "steps": [{"tool": "censor", "params": {"mode": mode}}]}
+    blur = _BLUR.match(text)
+    if image is not None and blur and not re.search(r"background|bg\b", text, re.I):
+        return {"reply": "", "steps": [{"tool": "prompt_blur", "params": {"prompt": blur["what"].strip()}}]}
+
     wants_new = bool(_CREATE.match(text)) and not _REFERS.search(text)
     if wants_new or (aspect in ASPECTS and image is None):
         return _generate(styled, aspect)
@@ -93,7 +113,11 @@ def route(text: str, image=None, history=(), options: dict | None = None, refere
     if not is_tool:
         if _QUESTION.match(text):
             return _reply(CAPABILITIES)
-        return _edit(styled) if image is not None else _generate(styled, aspect)
+        # A picture is edited only when the person pointed at it (attached it, replied to it,
+        # or chose it) or the words are about it. Otherwise this is a new image.
+        if image is not None and (explicit or _EDITS.search(text)):
+            return _edit(styled)
+        return _generate(styled, aspect)
 
     factor = _scale(text)
     if factor and image is not None:
@@ -105,5 +129,5 @@ def route(text: str, image=None, history=(), options: dict | None = None, refere
     if result["steps"]:
         return _checked(result["steps"])
     if result["reply"] == planner.HELP or result["reply"].startswith("I can't do"):
-        return _edit(styled) if image is not None else _generate(styled, aspect)
+        return _edit(styled) if image is not None and (explicit or _EDITS.search(text)) else _generate(styled, aspect)
     return result

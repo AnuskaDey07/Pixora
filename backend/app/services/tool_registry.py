@@ -30,6 +30,16 @@ TOOLS: dict[str, dict[str, Any]] = {
         },
         "defaults": {"size": "B", "dataset": "OTS"},
     },
+    "censor": {
+        "desc": "Blur or pixelate the exposed private areas of a person (nudity) so the picture is safe to share.",
+        "params": {"mode": {"enum": ["blur", "pixelate"]}},
+        "defaults": {"mode": "blur"},
+    },
+    "prompt_blur": {
+        "desc": "Blur one named thing in the picture, such as a face, a license plate or the background.",
+        "params": {"prompt": {"type": "str"}},
+        "required": ["prompt"],
+    },
     "detect_objects": {
         "desc": "Detect objects and return labels/boxes (no new image).",
         "params": {"confidence_threshold": {"type": "float", "min": 0.05, "max": 0.95}},

@@ -140,7 +140,7 @@ const statusStyle: Record<string, string> = {
   done: 'bg-emerald-400/15 text-emerald-300',
   failed: 'bg-rose-400/15 text-rose-300',
   timeout: 'bg-rose-400/15 text-rose-300',
-  running: 'bg-cyan-400/15 text-cyan-300',
+  running: 'bg-brand-400/15 text-brand-400',
   pending: 'bg-amber-400/15 text-amber-300',
 }
 const statusLabel: Record<string, string> = {
@@ -155,7 +155,7 @@ const recent = computed(() => imgs.value.slice(0, 8))
     <!-- Hero -->
     <section class="relative overflow-hidden rounded-3xl bg-cta p-7 text-white shadow-hero sm:p-9">
       <div class="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/15 blur-3xl"></div>
-      <div class="pointer-events-none absolute -bottom-20 left-1/3 h-56 w-56 rounded-full bg-cyan-300/20 blur-3xl"></div>
+      <div class="pointer-events-none absolute -bottom-20 left-1/3 h-56 w-56 rounded-full bg-brand-400/20 blur-3xl"></div>
       <div class="relative flex flex-wrap items-end justify-between gap-6">
         <div class="min-w-0">
           <p class="text-sm text-white/75">{{ today }}</p>
@@ -165,7 +165,7 @@ const recent = computed(() => imgs.value.slice(0, 8))
             <template v-else>Pick up where you left off, or start something new.</template>
           </p>
           <div class="mt-5 flex flex-wrap gap-2">
-            <RouterLink to="/upload" class="rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-violet-700 transition hover:scale-[1.03]">
+            <RouterLink to="/upload" class="rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-brand-700 transition hover:scale-[1.03]">
               + Upload image
             </RouterLink>
             <RouterLink to="/editor" class="rounded-xl border border-white/40 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/10">
@@ -247,7 +247,7 @@ const recent = computed(() => imgs.value.slice(0, 8))
             :title="`${d.count} edit${d.count === 1 ? '' : 's'} on ${d.key}`" :aria-pressed="selectedDay === d.key" @click="toggleDay(d.key)">
             <span class="text-[10px] text-slate-400 opacity-0 transition group-hover:opacity-100" :class="selectedDay === d.key ? '!opacity-100' : ''">{{ d.count }}</span>
             <span class="w-full rounded-t-lg transition-all duration-500"
-              :class="selectedDay === d.key ? 'bg-cta shadow-glow-sm' : d.count ? 'bg-violet-500/60 group-hover:bg-violet-400' : 'bg-white/10'"
+              :class="selectedDay === d.key ? 'bg-cta shadow-glow-sm' : d.count ? 'bg-brand-500/60 group-hover:bg-brand-400' : 'bg-white/10'"
               :style="{ height: d.count ? Math.max(8, (d.count / maxDay) * 100) + '%' : '4px' }"></span>
           </button>
         </div>
@@ -256,7 +256,7 @@ const recent = computed(() => imgs.value.slice(0, 8))
             :class="range === 30 && i % 5 !== 0 ? 'invisible' : ''">{{ d.label }}</span>
         </div>
 
-        <h3 class="mt-6 text-xs font-semibold uppercase tracking-wider text-slate-400">Most used tools</h3>
+        <h3 class="mt-6 text-sm font-medium text-slate-400">Most used tools</h3>
         <p v-if="!toolUsage.length" class="mt-3 text-sm text-slate-500">Nothing yet. Run a tool in the Studio and it shows up here.</p>
         <ul v-else class="mt-3 space-y-2">
           <li v-for="t in toolUsage" :key="t.type">
@@ -266,7 +266,7 @@ const recent = computed(() => imgs.value.slice(0, 8))
               </span>
               <span class="mt-1 block h-2 overflow-hidden rounded-full bg-white/10">
                 <span class="block h-full rounded-full transition-all duration-700"
-                  :class="selectedTool === t.type ? 'bg-cta' : 'bg-violet-500/70 group-hover:bg-violet-400'"
+                  :class="selectedTool === t.type ? 'bg-cta' : 'bg-brand-500/70 group-hover:bg-brand-400'"
                   :style="{ width: (t.count / maxTool) * 100 + '%' }"></span>
               </span>
             </button>

@@ -23,7 +23,7 @@
     </section>
 
     <div v-else-if="current" class="flex flex-wrap items-start gap-5">
-      <nav aria-label="Waiting images" class="flex min-w-[200px] flex-[0_1_220px] flex-col gap-2 rounded-[20px] border border-[#322660] bg-[#18113A] p-3">
+      <nav aria-label="Waiting images" class="flex min-w-[200px] flex-[0_1_220px] flex-col gap-2 rounded-[20px] border border-[#1d2029] bg-[#18113A] p-3">
         <button v-for="(it, i) in items.slice(0, 12)" :key="it.id" :aria-pressed="i === index" class="flex items-center gap-2.5 rounded-[14px] border-2 bg-[#120C2C] p-1.5 text-left text-xs text-[#F2F3F8]"
           :class="i === index ? 'border-[#FF4FA3]' : 'border-transparent'" @click="pick(i)">
           <span class="h-[52px] w-[52px] flex-none overflow-hidden rounded-[10px] bg-black"><img v-if="it.thumb_url" :src="it.thumb_url" alt="" class="h-full w-full scale-[1.3] object-cover blur-[8px]" /></span>
@@ -32,7 +32,7 @@
         <p v-if="items.length > 12" class="px-1 text-center text-xs text-[#BFB8E0]">+{{ items.length - 12 }} more</p>
       </nav>
 
-      <section aria-label="Current image" class="flex min-w-0 flex-[999_1_420px] flex-col gap-4 rounded-[20px] border border-[#322660] bg-[#18113A] p-[18px]">
+      <section aria-label="Current image" class="flex min-w-0 flex-[999_1_420px] flex-col gap-4 rounded-[20px] border border-[#1d2029] bg-[#18113A] p-[18px]">
         <div class="relative aspect-[16/10] overflow-hidden rounded-2xl bg-black">
           <img v-if="current.thumb_url" :src="shown ? current.original_url : current.thumb_url" :alt="shown ? (current.filename ?? 'flagged image') : 'Blurred flagged image'" class="h-full w-full object-contain transition duration-300" :style="{ filter: shown ? 'none' : 'blur(30px)', transform: shown ? 'none' : 'scale(1.15)' }" />
           <div v-else class="flex h-full items-center justify-center text-sm text-white/40">No preview available</div>
@@ -54,7 +54,7 @@
         </div>
       </section>
 
-      <aside aria-label="Image details" class="flex min-w-0 flex-[1_1_280px] flex-col gap-[18px] rounded-[20px] border border-[#322660] bg-[#18113A] p-[22px]">
+      <aside aria-label="Image details" class="flex min-w-0 flex-[1_1_280px] flex-col gap-[18px] rounded-[20px] border border-[#1d2029] bg-[#18113A] p-[22px]">
         <div>
           <h2 class="break-words font-display text-xl font-semibold text-white">{{ current.filename ?? 'untitled' }}</h2>
           <div class="mt-1.5 text-[13px] text-[#BFB8E0]">{{ owner(current.user_id) }} · uploaded {{ ago(current.created_at) }}</div>

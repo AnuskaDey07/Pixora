@@ -118,7 +118,7 @@ export const useFullScreenStore = defineStore('fullscreen', () => {
 
   function addToLibrary(record: imagesApi.ImageRecord) {
     const images = useImagesStore()
-    if (!images.items.some((i) => i.id === record.id)) images.items = [record, ...images.items]
+    images.add(record)
   }
 
   /** Jobs and Studio work on library images, so a result is saved before it is used. */

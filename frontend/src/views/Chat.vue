@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from '@/components/Icon.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ChatMessageItem from '@/components/chat/ChatMessageItem.vue'
@@ -126,7 +127,6 @@ function viewFromGallery(image: ChatImage) {
   })
 }
 
-const editImage = (image: ChatImage) => composer.value?.pickTarget({ id: image.id, preview: image.url })
 const rewrite = (m: ChatMessage) => composer.value?.rewrite(m.id, m.content)
 
 function onDrop(e: DragEvent) {
@@ -160,21 +160,21 @@ const small = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-40
   <div class="relative flex h-[calc(100dvh-6.75rem)] overflow-hidden lg:h-screen"
     @dragover.prevent="dragOver = true" @dragleave.self="dragOver = false" @drop.prevent="onDrop">
     <!-- History -->
-    <aside v-if="sidebarOpen" class="absolute inset-y-0 left-0 z-20 flex w-72 flex-col border-r border-white/10 bg-surface-900 lg:static">
+    <aside v-if="sidebarOpen" class="absolute inset-y-0 left-0 z-20 flex w-72 flex-col border-r border-white/[0.06] bg-surface-900/95 backdrop-blur lg:static">
       <div class="space-y-1 p-3">
         <div class="flex items-center justify-between pb-1">
           <span class="px-2 font-display font-semibold text-white">Pixora Chat</span>
-          <button type="button" :class="small" aria-label="Hide history" title="Hide history" @click="sidebarOpen = false">⇤</button>
+          <button type="button" :class="small" aria-label="Hide history" title="Hide history" @click="sidebarOpen = false"><Icon name="panel" /></button>
         </div>
-        <button type="button" :class="nav" title="Ctrl+Shift+O" @click="newChat">＋ New chat</button>
-        <button type="button" :class="[nav, page === 'images' ? 'bg-white/10' : '']" @click="openGallery">▦ Images</button>
+        <button type="button" :class="nav" title="Ctrl+Shift+O" @click="newChat"><Icon name="pencil" class="text-slate-400" />New chat</button>
+        <button type="button" :class="[nav, page === 'images' ? 'bg-white/10' : '']" @click="openGallery"><Icon name="grid" class="text-slate-400" />Images</button>
         <input v-model="search" type="search" placeholder="Search chats" aria-label="Search chats"
           class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-brand-400" />
       </div>
 
       <div class="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         <section v-for="g in groups" :key="g.name" class="mb-3">
-          <h2 class="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ g.name }}</h2>
+          <h2 class="px-3 py-1 text-xs font-medium text-slate-500">{{ g.name }}</h2>
           <div v-for="s in g.items" :key="s.id" class="group flex items-center rounded-xl pr-1"
             :class="chat.activeId === s.id && page === 'chat' ? 'bg-white/10' : 'hover:bg-white/5'">
             <input v-if="renaming === s.id" v-model="renameText" aria-label="Chat name" maxlength="255"
@@ -184,9 +184,9 @@ const small = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-40
             <template v-else>
               <button type="button" class="min-w-0 flex-1 truncate px-3 py-2 text-left text-sm text-slate-200" @click="openChat(s.id)">{{ s.title }}</button>
               <div class="flex lg:hidden lg:group-focus-within:flex lg:group-hover:flex">
-                <button type="button" :class="small" :title="s.pinned ? 'Unpin' : 'Pin'" :aria-label="s.pinned ? 'Unpin' : 'Pin'" @click="chat.update(s.id, { pinned: !s.pinned })">{{ s.pinned ? '★' : '☆' }}</button>
-                <button type="button" :class="small" title="Rename" aria-label="Rename" @click="startRename(s)">✎</button>
-                <button type="button" :class="small" title="Delete" aria-label="Delete" @click="remove(s)">✕</button>
+                <button type="button" :class="small" :title="s.pinned ? 'Unpin' : 'Pin'" :aria-label="s.pinned ? 'Unpin' : 'Pin'" @click="chat.update(s.id, { pinned: !s.pinned })"><Icon name="star" :size="15" :fill="s.pinned" /></button>
+                <button type="button" :class="small" title="Rename" aria-label="Rename" @click="startRename(s)"><Icon name="pencil" :size="15" /></button>
+                <button type="button" :class="small" title="Delete" aria-label="Delete" @click="remove(s)"><Icon name="close" :size="15" /></button>
               </div>
             </template>
           </div>
@@ -198,8 +198,8 @@ const small = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-40
     <!-- Conversation -->
     <section class="flex min-w-0 flex-1 flex-col">
       <header class="flex h-14 shrink-0 items-center gap-2 px-4">
-        <button v-if="!sidebarOpen" type="button" :class="small" aria-label="Show history" title="Show history" @click="sidebarOpen = true">⇥</button>
-        <button v-if="!sidebarOpen" type="button" :class="small" aria-label="New chat" title="New chat" @click="newChat">＋</button>
+        <button v-if="!sidebarOpen" type="button" :class="small" aria-label="Show history" title="Show history" @click="sidebarOpen = true"><Icon name="panel" /></button>
+        <button v-if="!sidebarOpen" type="button" :class="small" aria-label="New chat" title="New chat" @click="newChat"><Icon name="pencil" /></button>
         <h1 class="truncate text-sm font-medium text-slate-300">
           {{ page === 'images' ? 'Images' : chat.sessions.find((s) => s.id === chat.activeId)?.title ?? 'New chat' }}
         </h1>
@@ -220,10 +220,13 @@ const small = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-40
       <template v-else>
         <div ref="thread" class="min-h-0 flex-1 overflow-y-auto px-4" @scroll="onScroll">
           <div v-if="!chat.messages.length && !chat.loading" class="mx-auto flex h-full max-w-3xl flex-col items-center justify-center gap-8">
-            <h2 class="text-center font-display text-3xl font-semibold text-white">What shall we create?</h2>
+            <div class="text-center">
+              <h2 class="font-display text-4xl font-bold text-white">What are we making today?</h2>
+              <p class="mt-2 text-sm text-slate-400">Describe a picture, attach one to edit, or reply to an earlier result.</p>
+            </div>
             <div class="grid w-full gap-3 sm:grid-cols-2">
               <button v-for="x in examples" :key="x.title" type="button"
-                class="rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition hover:border-brand-400/50 hover:bg-white/10"
+                class="rounded-2xl border border-white/[0.07] bg-surface-900 p-4 text-left shadow-card transition hover:border-brand-400/40"
                 @click="composer?.fill(x.text)">
                 <span class="block text-sm font-medium text-white">{{ x.title }}</span>
                 <span class="mt-1 block text-sm text-slate-400">{{ x.text }}</span>
@@ -232,13 +235,13 @@ const small = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-40
           </div>
           <div v-else class="mx-auto flex max-w-3xl flex-col gap-6 py-4">
             <ChatMessageItem v-for="m in chat.messages" :key="m.id" :message="m" :busy="chat.busy"
-              @view="view" @edit-image="editImage" @edit-text="rewrite(m)" @retry="chat.retry(m)" />
+              @view="view" @reply="(img) => composer?.replyTo(m, img)" @edit-text="rewrite(m)" @retry="chat.retry(m)" />
             <div v-if="chat.sending" class="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-brand-400"></div>
           </div>
         </div>
 
         <div class="relative px-4 pb-3">
-          <button v-if="!atBottom" type="button" aria-label="Scroll to latest" class="absolute -top-12 left-1/2 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border border-white/10 bg-surface-900 text-white shadow-lg" @click="scrollDown()">↓</button>
+          <button v-if="!atBottom" type="button" aria-label="Scroll to latest" class="absolute -top-12 left-1/2 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border border-white/10 bg-surface-900 text-white shadow-lg" @click="scrollDown()"><Icon name="down" /></button>
           <ChatComposer ref="composer" :busy="chat.busy" :can-stop="!!chat.running" @send="send" @stop="chat.stop" />
           <p class="pt-2 text-center text-xs text-slate-500">Pixora can make mistakes. Check the results.</p>
         </div>

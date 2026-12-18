@@ -98,11 +98,11 @@ function cancelOtp() { showOtpModal.value = false; otpCode.value = ''; localErro
         <p class="mt-1 text-sm text-slate-400">Create your account</p>
         <form @submit.prevent="handleInitialSubmit" class="mt-6 space-y-4">
           <div>
-            <label for="register-email" class="block text-xs uppercase tracking-wide text-slate-400">Email</label>
+            <label for="register-email" class="block text-xs text-slate-400">Email</label>
             <input id="register-email" v-model="email" type="email" autocomplete="email" required class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
           </div>
           <div>
-            <label for="register-password" class="block text-xs uppercase tracking-wide text-slate-400">Password</label>
+            <label for="register-password" class="block text-xs text-slate-400">Password</label>
             <PasswordInput id="register-password" v-model="password" required :minlength="8" autocomplete="new-password"
               input-class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-brand-500" />
             <p class="mt-1 text-xs text-slate-500">At least 8 characters</p>

@@ -20,7 +20,7 @@
     </div>
 
     <div class="flex flex-wrap items-start gap-5">
-      <section aria-label="People list" class="flex min-w-0 flex-[5_1_440px] flex-col gap-1 rounded-[20px] border border-[#322660] bg-[#18113A] p-2">
+      <section aria-label="People list" class="flex min-w-0 flex-[5_1_440px] flex-col gap-1 rounded-[20px] border border-[#1d2029] bg-[#18113A] p-2">
         <button v-for="u in filtered" :key="u.id" :aria-pressed="selected?.id === u.id" class="flex min-h-[64px] items-center gap-3.5 rounded-[14px] border p-3 text-left text-[#F2F3F8]"
           :class="selected?.id === u.id ? 'border-[#6D3BEB] bg-[#241A55]' : 'border-transparent hover:bg-white/5'" @click="selectedId = u.id">
           <span aria-hidden="true" class="flex h-10 w-10 flex-none items-center justify-center rounded-full font-bold" :style="{ background: u.role === 'admin' ? '#6D28D9' : '#3B2C72' }">{{ u.email[0]?.toUpperCase() }}</span>
@@ -33,7 +33,7 @@
         <div v-if="!filtered.length" class="p-9 text-center text-sm text-[#BFB8E0]">{{ loading ? 'Loading…' : 'No one matches this filter.' }}</div>
       </section>
 
-      <aside aria-label="Person details" class="flex min-w-0 flex-[4_1_360px] flex-col gap-5 rounded-[20px] border border-[#322660] bg-[#18113A] p-6">
+      <aside aria-label="Person details" class="flex min-w-0 flex-[4_1_360px] flex-col gap-5 rounded-[20px] border border-[#1d2029] bg-[#18113A] p-6">
         <div v-if="!selected" class="px-2.5 py-10 text-center text-sm text-[#BFB8E0]">Pick someone on the left to see their details.</div>
         <template v-else>
           <div class="flex items-center gap-4">

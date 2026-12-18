@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { uploadImage } from '@/api/images'
-import type { ChatOptions, SendPayload } from '@/api/chat'
+import type { ChatImage, ChatMessage, ChatOptions, SendPayload } from '@/api/chat'
 import { useImagesStore } from '@/stores/images'
 import { useVoice } from '@/composables/useVoice'
 import { notify } from '@/composables/useToast'
@@ -16,7 +16,7 @@ const MAX = 3
 const text = ref('')
 const attached = ref<Attachment[]>([])
 const uploading = ref(0)
-const target = ref<Attachment | null>(null) // picture from the chat picked with "Edit"
+const replying = ref<{ id: string; text: string; image: ChatImage | null } | null>(null)
 const editing = ref<string | null>(null) // message being rewritten
 const options = ref<ChatOptions>({})
 const menu = ref<'' | 'add' | 'style' | 'aspect' | 'count' | 'library'>('')
@@ -37,7 +37,7 @@ async function addFiles(files: Iterable<File>) {
     uploading.value++
     try {
       const record = await uploadImage(file)
-      images.items = [record, ...images.items]
+      images.add(record)
       attached.value.push({ id: record.id, preview: record.thumb_url || record.original_url! })
     } catch (e: any) {
       notify(e?.response?.data?.error ?? "Couldn't upload that picture", { kind: 'error' })
@@ -60,12 +60,14 @@ function onPaste(e: ClipboardEvent) {
 
 async function openLibrary() {
   menu.value = 'library'
-  if (!images.items.length) await images.refresh()
+  if (!images.library.length) await images.loadLibrary()
 }
 
 function fromLibrary(id: string, preview: string) {
-  if (attached.value.length < MAX && !attached.value.some((a) => a.id === id)) attached.value.push({ id, preview })
-  menu.value = ''
+  const at = attached.value.findIndex((a) => a.id === id)
+  if (at >= 0) attached.value.splice(at, 1)
+  else if (attached.value.length < MAX) attached.value.push({ id, preview })
+  else notify(`Up to ${MAX} pictures at a time`, { kind: 'info' })
 }
 
 function submit() {
@@ -73,7 +75,8 @@ function submit() {
   emit('send', {
     content: text.value.trim(),
     image_ids: attached.value.map((a) => a.id),
-    target_image_id: target.value?.id,
+    reply_to: replying.value?.id,
+    reply_image_id: replying.value?.image?.id,
     options: { ...options.value },
     replace_from: editing.value ?? undefined,
   })
@@ -83,7 +86,7 @@ function submit() {
 function clear() {
   text.value = ''
   attached.value = []
-  target.value = null
+  replying.value = null
   editing.value = null
 }
 
@@ -101,7 +104,11 @@ watch(text, async () => {
 
 function focus() { area.value?.focus() }
 function fill(value: string) { text.value = value; focus() }
-function pickTarget(a: Attachment) { target.value = a; focus() }
+/** Answer a message, or one of its pictures: the next edit starts from that picture. */
+function replyTo(m: ChatMessage, image: ChatImage | null = m.images[m.images.length - 1] ?? null) {
+  replying.value = { id: m.id, text: m.content, image }
+  focus()
+}
 function rewrite(id: string, value: string) { editing.value = id; text.value = value; focus() }
 
 function closeMenus(e: Event) {
@@ -110,7 +117,7 @@ function closeMenus(e: Event) {
 onMounted(() => document.addEventListener('pointerdown', closeMenus))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', closeMenus))
 
-defineExpose({ addFiles, clear, fill, focus, pickTarget, rewrite })
+defineExpose({ addFiles, clear, fill, focus, replyTo, rewrite })
 
 const chip = 'flex h-9 items-center gap-1.5 rounded-full px-3 text-sm text-slate-300 transition hover:bg-white/10'
 const item = 'block w-full rounded-xl px-3 py-2 text-left text-sm text-slate-200 hover:bg-white/10'
@@ -119,17 +126,21 @@ const pop = 'absolute bottom-full left-0 z-20 mb-2 w-48 rounded-2xl border borde
 
 <template>
   <div ref="root" class="mx-auto w-full max-w-3xl">
-    <div class="rounded-[28px] border border-white/10 bg-surface-900 p-2 shadow-2xl focus-within:border-brand-400/60">
+    <div class="rounded-[28px] border border-white/[0.08] bg-surface-900 p-2 shadow-card focus-within:border-brand-400/60">
       <div v-if="editing" class="flex items-center justify-between px-3 pt-1 text-xs text-slate-400">
         Editing your message. Later replies will be replaced.
         <button type="button" class="text-brand-400 hover:underline" @click="clear">Cancel</button>
       </div>
 
-      <div v-if="attached.length || target || uploading" class="flex flex-wrap gap-2 px-2 pt-2">
-        <div v-if="target" class="relative">
-          <img :src="target.preview" alt="Picture being edited" class="h-16 w-16 rounded-xl border-2 border-brand-400 object-cover" />
-          <button type="button" aria-label="Stop editing this picture" class="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-white text-xs text-black" @click="target = null">×</button>
+      <div v-if="replying" class="mx-2 mt-2 flex items-center gap-3 rounded-2xl border-l-4 border-brand-400 bg-white/5 py-2 pl-3 pr-2">
+        <img v-if="replying.image" :src="replying.image.thumb_url || replying.image.url" alt="" class="h-11 w-11 shrink-0 rounded-lg object-cover" />
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-medium text-brand-400">Replying{{ replying.image ? ' to this picture' : '' }}</p>
+          <p class="truncate text-sm text-slate-300">{{ replying.text || 'Picture' }}</p>
         </div>
+        <button type="button" aria-label="Cancel reply" class="grid h-7 w-7 place-items-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white" @click="replying = null">×</button>
+      </div>
+      <div v-if="attached.length || uploading" class="flex flex-wrap gap-2 px-2 pt-2">
         <div v-for="(a, i) in attached" :key="a.id" class="relative">
           <img :src="a.preview" alt="Attached picture" class="h-16 w-16 rounded-xl border border-white/15 object-cover" />
           <button type="button" aria-label="Remove attachment" class="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-white text-xs text-black" @click="attached.splice(i, 1)">×</button>
@@ -140,7 +151,7 @@ const pop = 'absolute bottom-full left-0 z-20 mb-2 w-48 rounded-2xl border borde
       </div>
 
       <textarea ref="area" v-model="text" rows="1" aria-label="Message" :maxlength="2000"
-        :placeholder="attached.length || target ? 'Describe how to change it' : 'Describe an image, or attach one to edit'"
+        :placeholder="attached.length || replying?.image ? 'Describe how to change it' : 'Describe an image, or attach one to edit'"
         class="max-h-44 w-full resize-none bg-transparent px-4 py-3 text-[15px] text-slate-100 outline-none placeholder:text-slate-500"
         @keydown="onKey" @paste="onPaste" />
 
@@ -153,11 +164,18 @@ const pop = 'absolute bottom-full left-0 z-20 mb-2 w-48 rounded-2xl border borde
             <button type="button" :class="item" @click="menu = ''; picker?.click()">Upload pictures</button>
             <button type="button" :class="item" @click="openLibrary">Choose from library</button>
           </div>
-          <div v-if="menu === 'library'" class="absolute bottom-full left-0 z-20 mb-2 grid max-h-72 w-72 grid-cols-4 gap-2 overflow-y-auto rounded-2xl border border-white/10 bg-surface-900 p-3 shadow-2xl">
-            <button v-for="img in images.items" :key="img.id" type="button" :title="img.filename ?? ''" @click="fromLibrary(img.id, img.thumb_url!)">
-              <img :src="img.thumb_url || undefined" alt="" class="h-14 w-14 rounded-lg object-cover hover:ring-2 hover:ring-brand-400" />
-            </button>
-            <p v-if="!images.items.length" class="col-span-4 text-sm text-slate-500">Your library is empty.</p>
+          <div v-if="menu === 'library'" class="absolute bottom-full left-0 z-20 mb-2 max-h-80 w-80 overflow-y-auto rounded-2xl border border-white/10 bg-surface-900 p-3 shadow-2xl"
+            @scroll.passive="(e) => { const el = e.target as HTMLElement; if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) images.loadLibrary() }">
+            <p class="mb-2 text-xs text-slate-400">Whole library · {{ images.library.length }}{{ images.libraryDone ? '' : '+' }} pictures</p>
+            <div class="grid grid-cols-4 gap-2">
+              <button v-for="img in images.library" :key="img.id" type="button" :title="img.filename ?? ''"
+                :class="attached.some((a) => a.id === img.id) ? 'ring-2 ring-brand-400' : ''" class="rounded-lg"
+                @click="fromLibrary(img.id, img.thumb_url!)">
+                <img :src="img.thumb_url || undefined" alt="" loading="lazy" class="h-[68px] w-full rounded-lg object-cover" />
+              </button>
+            </div>
+            <div v-if="images.libraryLoading" class="grid place-items-center py-3"><span class="h-5 w-5 animate-spin rounded-full border-2 border-white/20 border-t-brand-400"></span></div>
+            <p v-if="!images.library.length && !images.libraryLoading" class="text-sm text-slate-500">Your library is empty.</p>
           </div>
           <input ref="picker" type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" @change="onPick" />
         </div>

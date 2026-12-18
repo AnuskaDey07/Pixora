@@ -29,6 +29,12 @@ const fullScreen = useFullScreenStore()
 const view = ref<'result' | 'original'>('result')
 const strip = ref<HTMLElement | null>(null)
 
+/** Fetch the next batch of the library before the end of the strip is reached. */
+function moreWhenNearEnd() {
+  const el = strip.value
+  if (el && el.scrollWidth - el.scrollLeft - el.clientWidth < 400) images.loadLibrary()
+}
+
 function scrollStrip(dir: number) {
   strip.value?.scrollBy({ left: dir * 320, behavior: 'smooth' })
 }
@@ -46,7 +52,7 @@ const groups: ToolGroup[] = [
     ],
   },
   {
-    name: 'Edit', dot: 'bg-violet-400',
+    name: 'Edit', dot: 'bg-brand-400',
     tools: [
       { id: 'prompt_blur', label: 'Prompt blur', hint: 'Blur specific regions based on a text prompt.' },
       { id: 'inpaint', label: 'Erase or replace', hint: 'Paint over an area, then erase it or describe what goes there.' },
@@ -57,7 +63,7 @@ const groups: ToolGroup[] = [
     ],
   },
   {
-    name: 'Analyze', dot: 'bg-cyan-400',
+    name: 'Analyze', dot: 'bg-brand-400',
     tools: [
       { id: 'detect_ai', label: 'AI-made check', hint: 'Find out whether this image was AI generated.' },
       { id: 'detect_nsfw', label: 'Safety check', hint: 'Look for sensitive content.' },
@@ -83,7 +89,7 @@ watch(() => editor.imageId, async (id) => {
 
 const fullImage = computed(() => (detail.value && detail.value.id === editor.imageId ? detail.value : null))
 const currentImage = computed(() =>
-  editor.imageId ? images.items.find((i) => i.id === editor.imageId) ?? fullImage.value : null,
+  editor.imageId ? images.library.find((i) => i.id === editor.imageId) ?? images.items.find((i) => i.id === editor.imageId) ?? fullImage.value : null,
 )
 
 const hasImage = computed(() => !!editor.imageId)
@@ -147,13 +153,13 @@ function applyToolFromQuery() {
 onMounted(async () => {
   applyToolFromQuery()
   try {
-    if (images.items.length === 0) await images.refresh()
+    if (images.library.length === 0) await images.loadLibrary()
   } catch (e) {
     console.error('Could not load images', e)
   }
   const qid = route.query.image as string | undefined
   if (qid) editor.setImage(qid)
-  else if (!editor.imageId && images.items[0]) editor.setImage(images.items[0].id)
+  else if (!editor.imageId && images.library[0]) editor.setImage(images.library[0].id)
   applyToolFromQuery()
 })
 
@@ -249,12 +255,12 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
       <!-- Tools -->
       <aside class="h-fit rounded-3xl border border-white/10 bg-surface-900/70 p-4 backdrop-blur">
         <div v-for="g in groups" :key="g.name" class="mb-4 last:mb-0">
-          <div class="mb-2 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            <span class="h-2 w-2 rounded-full" :class="g.dot"></span>{{ g.name }}
+          <div class="mb-2 flex items-center gap-2 px-1 text-xs font-medium text-slate-400">
+            {{ g.name }}
           </div>
           <button v-for="t in g.tools" :key="t.id" @click="editor.setTool(t.id)"
             class="mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition"
-            :class="editor.tool === t.id ? 'bg-cta text-white shadow-glow-sm' : 'text-slate-300 hover:bg-white/5 hover:text-white'">
+            :class="editor.tool === t.id ? 'bg-brand-500/15 text-white ring-1 ring-inset ring-brand-400/40' : 'text-slate-300 hover:bg-white/5 hover:text-white'">
             <span class="font-medium">{{ t.label }}</span>
             <span v-if="editor.activeJobs[t.id]?.busy"
               class="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"></span>
@@ -330,7 +336,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
 
         <div v-if="detectionMeta?.objects && detectionMeta.objects.length > 0" class="flex flex-wrap gap-2">
           <span v-for="(obj, i) in detectionMeta.objects" :key="'pill-' + i"
-            class="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-cyan-200">
+            class="rounded-full border border-brand-400/30 bg-brand-400/10 px-3 py-1 text-xs font-medium text-brand-400">
             {{ obj.label }} {{ Math.round(obj.confidence * 100) }}%
           </span>
         </div>
@@ -339,10 +345,10 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
         <div class="rounded-3xl border border-white/10 bg-surface-900/70 p-4 backdrop-blur">
           <div class="mb-3 flex items-center justify-between gap-3 px-1">
             <div class="min-w-0">
-              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Your images</span>
+              <span class="text-xs font-medium text-slate-400">Your images</span>
               <p class="truncate text-sm text-slate-200">{{ currentImage?.filename ?? 'Pick one to edit' }}</p>
             </div>
-            <span class="shrink-0 rounded-full bg-white/5 px-2.5 py-1 text-xs text-slate-400">{{ images.items.length }}</span>
+            <span class="shrink-0 rounded-full bg-white/5 px-2.5 py-1 text-xs text-slate-400">{{ images.library.length }}{{ images.libraryDone ? '' : '+' }}</span>
           </div>
 
           <div class="relative">
@@ -357,14 +363,14 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
             </button>
 
-            <div ref="strip" class="strip flex items-center gap-3 overflow-x-auto scroll-smooth px-8 py-3">
+            <div ref="strip" class="strip flex items-center gap-3 overflow-x-auto scroll-smooth px-8 py-3" @scroll.passive="moreWhenNearEnd">
               <RouterLink to="/upload"
                 class="group flex h-[76px] w-[76px] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-white/20 text-slate-400 transition hover:border-brand-400 hover:bg-brand-400/10 hover:text-white">
                 <span class="grid h-7 w-7 place-items-center rounded-full bg-cta text-lg font-light leading-none text-white transition group-hover:scale-110">+</span>
                 <span class="text-[10px] font-medium">Upload</span>
               </RouterLink>
 
-              <button v-for="img in images.items" :key="img.id" :data-id="img.id" @click="editor.setImage(img.id)"
+              <button v-for="img in images.library" :key="img.id" :data-id="img.id" @click="editor.setImage(img.id)"
                 :title="img.filename ?? img.id" :aria-pressed="editor.imageId === img.id"
                 class="relative h-[76px] w-[76px] shrink-0 rounded-2xl p-[3px] transition duration-200 ease-out"
                 :class="editor.imageId === img.id
@@ -377,7 +383,9 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
                 </span>
               </button>
 
-              <p v-if="!images.items.length" class="px-2 text-sm text-slate-500">No images yet. Upload one to start.</p>
+              <span v-if="images.libraryLoading" class="mx-2 h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-white/20 border-t-brand-400"></span>
+              <button v-else-if="!images.libraryDone && images.library.length" type="button" class="h-[76px] shrink-0 rounded-2xl border border-white/10 px-4 text-xs text-slate-300 hover:bg-white/10" @click="images.loadLibrary()">Load more</button>
+              <p v-if="!images.library.length && !images.libraryLoading" class="px-2 text-sm text-slate-500">No images yet. Upload one to start.</p>
             </div>
           </div>
         </div>
@@ -534,7 +542,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
               <!-- Center Text (Moved down and made smaller) -->
               <div class="absolute top-[80px] flex flex-col items-center">
                 <span class="text-2xl font-display font-bold text-white tracking-tight">{{ aiProbabilityPct }}%</span>
-                <span class="text-[10px] font-semibold tracking-widest text-slate-400 uppercase mt-0.5">AI Probability</span>
+                <span class="text-xs font-medium text-slate-400 mt-0.5">AI Probability</span>
               </div>
             </div>
 

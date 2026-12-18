@@ -59,6 +59,15 @@ def _session_payload(s: ChatSession) -> dict:
     return {"id": s.id, "title": s.title, "pinned": bool(s.pinned), "created_at": s.created_at.isoformat()}
 
 
+def _reply_payload(user, reply: dict | None) -> dict | None:
+    """The message or picture a user message answers, for the quote shown above it."""
+    if not reply:
+        return None
+    image = _image(user, reply["image_id"]) if reply.get("image_id") else None
+    return {"message_id": reply.get("message_id"), "text": reply.get("text") or "",
+            "image": _image_payload(image) if image else None}
+
+
 def _message_payload(user, m: ChatMessage) -> dict:
     meta = m.meta or {}
     ids = meta.get("images") or ([m.image_id] if m.image_id else [])
@@ -78,6 +87,7 @@ def _message_payload(user, m: ChatMessage) -> dict:
         "error": meta.get("error"),
         "can_retry": bool(steps),
         "options": meta.get("options") or {},
+        "reply": _reply_payload(user, meta.get("reply")),
     }
 
 
@@ -229,6 +239,21 @@ def send_message(user: User, session_id: str):
         if target is None:
             return jsonify(error="image_not_found"), 404
 
+    # A reply points at an earlier message, and at one of its pictures.
+    reply = None
+    if data.get("reply_to"):
+        quoted = _owned_message(user, session_id, data["reply_to"])
+        if quoted is None:
+            return jsonify(error="message_not_found"), 404
+        quoted_ids = (quoted.meta or {}).get("images") or ([quoted.image_id] if quoted.image_id else [])
+        chosen = data.get("reply_image_id") or (quoted_ids[-1] if quoted_ids else None)
+        if chosen and str(chosen) not in [str(i) for i in quoted_ids]:
+            return jsonify(error="image_not_found"), 404
+        reply = {"message_id": quoted.id, "text": (quoted.content or "")[:200],
+                 "image_id": str(chosen) if chosen else None}
+        if target is None and reply["image_id"]:
+            target = _image(user, reply["image_id"])
+
     options = data.get("options") if isinstance(data.get("options"), dict) else {}
     options = {k: options[k] for k in ("style", "aspect", "count") if options.get(k)}
     try:
@@ -247,15 +272,17 @@ def send_message(user: User, session_id: str):
         db.session.commit()
 
     first = not session.messages
+    pointed = target is not None or bool(images)  # the person chose a picture themselves
     references = images[1:] if target is None else images
     if target is None:
         target = images[0] if images else _last_image(user, session)
 
     history = [m.tool_used for m in session.messages if m.tool_used]
     plan = chat_router.route(prompt, image=target, history=history,
-                             options=options, references=len(references))
+                             options=options, references=len(references), explicit=pointed)
 
-    user_msg = _add(session, "user", prompt, images=[i.id for i in images], meta={"options": options})
+    user_msg = _add(session, "user", prompt, images=[i.id for i in images],
+                    meta={"options": options, "reply": reply})
     reply = _reply(session, plan, str(target.id) if target else None,
                    [str(i.id) for i in references[:2]], count)
     if first:

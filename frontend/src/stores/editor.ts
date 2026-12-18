@@ -193,7 +193,7 @@ export const useEditorStore = defineStore('editor', () => {
       const record = await jobsApi.saveJobResult(job.id)
       const images = useImagesStore()
       // Add to the strip without switching images, so the current results stay on screen.
-      if (!images.items.some((i) => i.id === record.id)) images.items = [record, ...images.items]
+      images.add(record)
       if (state.job?.id === job.id) state.saved = true
       notify('Saved to your library')
     } catch {

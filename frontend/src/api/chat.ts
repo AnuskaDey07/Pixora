@@ -24,6 +24,7 @@ export interface ChatMessage {
   error: string | null
   can_retry: boolean
   options: ChatOptions
+  reply: { message_id: string | null; text: string; image: ChatImage | null } | null
 }
 
 export interface ChatSession { id: string; title: string; pinned: boolean; created_at: string }
@@ -34,6 +35,8 @@ export interface SendPayload {
   target_image_id?: string
   options?: ChatOptions
   replace_from?: string
+  reply_to?: string
+  reply_image_id?: string
 }
 
 const at = (sid: string) => `/chat/sessions/${sid}`

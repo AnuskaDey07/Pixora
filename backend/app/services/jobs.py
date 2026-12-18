@@ -23,6 +23,7 @@ JOB_TYPE_QUEUE = {
     "controlnet":      "gpu",
     "dehaze":          "ml",
     "prompt_blur":     "ml",
+    "censor":          "ml",
 }
 
 
@@ -41,6 +42,7 @@ JOB_TYPE_TASK = {
     "controlnet":      "app.tasks.generate.controlnet_task",
     "dehaze": "app.tasks.detect.dehaze_task",
     "prompt_blur": "app.tasks.detect.prompt_blur_task",
+    "censor": "app.tasks.detect.censor_task",
 }
 
 

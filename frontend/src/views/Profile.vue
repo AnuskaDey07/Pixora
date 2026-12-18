@@ -239,7 +239,7 @@ onMounted(async () => {
       <!-- Identity -->
       <aside class="flex w-full flex-col rounded-[28px] border border-white/[0.09] bg-gradient-to-b from-[#22194e]/80 to-[#140e30]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_48px_-24px_rgba(0,0,0,0.7)] lg:w-[300px] lg:shrink-0">
         <div class="relative h-[124px] shrink-0 overflow-hidden rounded-t-[28px]"
-          :class="auth.isAdmin ? 'bg-gradient-to-br from-cyan-500 via-indigo-500 to-violet-600' : 'bg-gradient-to-br from-[#c81e7a] via-[#6d3beb] to-blue-500'">
+          :class="auth.isAdmin ? 'bg-gradient-to-br from-brand-500 via-brand-500 to-brand-600' : 'bg-gradient-to-br from-[#6168e8] via-[#8a90ff] to-blue-500'">
           <img v-if="bannerSrc" :src="bannerSrc" alt="" class="absolute inset-0 h-full w-full object-cover" @error="bannerBroken = true" />
           <template v-else>
             <div class="pointer-events-none absolute inset-0 opacity-35"
@@ -260,21 +260,21 @@ onMounted(async () => {
             <div class="relative z-10 h-[92px] w-[92px]">
               <div class="flex h-full w-full items-center justify-center overflow-hidden rounded-[28px] border-4 font-display text-[40px] font-bold text-white"
                 :class="auth.isAdmin
-                  ? 'border-[#14153f] bg-gradient-to-br from-cyan-300 via-cyan-400 to-violet-600 shadow-[0_18px_30px_-8px_rgba(34,211,238,0.5)]'
-                  : 'border-[#1a1340] bg-gradient-to-br from-brand-400 via-brand-500 to-violet-600 shadow-[0_18px_30px_-8px_rgba(200,30,122,0.55)]'">
+                  ? 'border-[#14153f] bg-gradient-to-br from-brand-400 via-brand-400 to-brand-600 shadow-[0_18px_30px_-8px_rgba(34,211,238,0.5)]'
+                  : 'border-[#1a1340] bg-gradient-to-br from-brand-400 via-brand-500 to-brand-600 shadow-[0_18px_30px_-8px_rgba(200,30,122,0.55)]'">
                 <img v-if="avatarSrc" :src="avatarSrc" alt="Profile photo" class="h-full w-full object-cover" @error="avatarBroken = true" />
                 <span v-else>{{ initial }}</span>
               </div>
               <button type="button" aria-label="Change profile photo" :disabled="mediaBusy === 'avatar'" @click="avatarInput?.click()"
                 class="absolute -bottom-2 -right-2 flex h-[34px] w-[34px] items-center justify-center rounded-full border-[3px] text-white transition hover:brightness-110 disabled:opacity-60"
-                :class="auth.isAdmin ? 'border-[#14153f] bg-gradient-to-r from-cyan-600 to-indigo-500' : 'border-[#1a1340] bg-cta'">
+                :class="auth.isAdmin ? 'border-[#14153f] bg-gradient-to-r from-brand-600 to-brand-500' : 'border-[#1a1340] bg-cta'">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
               </button>
               <input ref="avatarInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="onPickImage('avatar', $event)" />
             </div>
 
             <span v-if="auth.isAdmin"
-              class="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-cyan-300/35 bg-cyan-400/10 px-3 py-1 text-xs font-semibold text-cyan-200">
+              class="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-brand-400/35 bg-brand-400/10 px-3 py-1 text-xs font-semibold text-brand-400">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /></svg>
               Administrator
             </span>
@@ -325,7 +325,7 @@ onMounted(async () => {
       <div class="flex min-w-0 flex-1 basis-[560px] flex-col gap-5">
         <!-- Balance -->
         <section class="relative overflow-hidden rounded-[28px] px-8 py-7 shadow-hero"
-          :class="auth.isAdmin ? 'bg-gradient-to-r from-cyan-700 via-indigo-500 to-violet-600' : 'bg-cta'">
+          :class="auth.isAdmin ? 'bg-gradient-to-r from-brand-700 via-brand-500 to-brand-600' : 'bg-cta'">
           <svg width="340" height="340" viewBox="0 0 340 340" fill="none" aria-hidden="true" class="pointer-events-none absolute -right-[70px] -top-[90px]">
             <circle cx="170" cy="170" r="160" stroke="rgba(255,255,255,.14)" />
             <circle cx="170" cy="170" r="120" stroke="rgba(255,255,255,.18)" />
@@ -336,7 +336,7 @@ onMounted(async () => {
             style="background-image: radial-gradient(#fff 1px, transparent 1px); background-size: 14px 14px" />
           <div class="relative flex flex-wrap items-center justify-between gap-5">
             <div>
-              <p class="text-xs font-semibold uppercase tracking-[0.12em] text-white/90">Available balance</p>
+              <p class="text-sm font-medium text-white/90">Available balance</p>
               <p class="mt-2 flex items-baseline gap-2.5 font-display font-bold text-white">
                 <span class="text-6xl leading-none tabular-nums">{{ currentCredits }}</span>
                 <span class="text-lg font-medium text-white/90">credits</span>
@@ -395,7 +395,7 @@ onMounted(async () => {
           <!-- Security -->
           <section class="flex min-w-0 flex-[2_1_300px] flex-col rounded-[28px] border border-white/[0.09] bg-gradient-to-b from-[#22194e]/80 to-[#140e30]/80 p-[26px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_48px_-24px_rgba(0,0,0,0.7)]">
             <div class="flex items-center gap-3">
-              <span class="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-300/30 bg-violet-300/10 text-violet-300">
+              <span class="flex h-10 w-10 items-center justify-center rounded-xl border border-brand-400/30 bg-brand-400/10 text-brand-400">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
               </span>
               <div>
