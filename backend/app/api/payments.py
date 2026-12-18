@@ -9,6 +9,7 @@ from app.config import get_settings
 from app.extensions import db, limiter
 from app.models.payment import Payment
 from app.models.user import User
+from app.services import credits as credits_service
 from app.services.packs import find_pack, get_packs
 from app.tasks.emails import send_email
 from datetime import datetime, timezone
@@ -126,10 +127,22 @@ def webhook():
         # None, not a placeholder: this column is unique, so a fixed string would
         # break the second payment that has no payment_intent.
         payment.razorpay_payment_id = getattr(session, "payment_intent", None)
-        user.credits = (user.credits or 0) + payment.credits_purchased
+        try:
+            new_balance = credits_service.apply(
+                user.id,
+                payment.credits_purchased,
+                "purchase",
+                payment_id=payment.id,
+                meta={"amount_paise": payment.amount_paise, "stripe_event": event["id"]},
+                commit=False,
+            )
+        except credits_service.DuplicateEntry:
+            db.session.rollback()
+            log.info("Stripe webhook %s: payment %s already credited; ignoring", event["id"], payment.id)
+            return jsonify(status="already_processed"), 200
         db.session.commit()
         log.info("Stripe webhook %s: credited %s credits to user %s (balance now %s)",
-                 event["id"], payment.credits_purchased, user.id, user.credits)
+                 event["id"], payment.credits_purchased, user.id, new_balance)
 
         # The credits are already saved; a mail problem must not turn this into a 500.
         try:
