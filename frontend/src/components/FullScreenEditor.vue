@@ -476,7 +476,7 @@ async function dehaze() {
 // --- Reference picture and voice for the prompt ---
 const reference = ref<{ id: string; url: string } | null>(null)
 const attaching = ref(false)
-const voice = useVoice((said) => { prompt.value = `${prompt.value} ${said}`.trim() })
+const voice = useVoice(() => prompt.value, (value) => { prompt.value = value })
 
 async function attach(e: Event) {
   const el = e.target as HTMLInputElement

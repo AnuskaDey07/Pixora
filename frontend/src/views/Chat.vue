@@ -168,8 +168,16 @@ const small = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-40
         </div>
         <button type="button" :class="nav" title="Ctrl+Shift+O" @click="newChat"><Icon name="pencil" class="text-slate-400" />New chat</button>
         <button type="button" :class="[nav, page === 'images' ? 'bg-white/10' : '']" @click="openGallery"><Icon name="grid" class="text-slate-400" />Images</button>
-        <input v-model="search" type="search" placeholder="Search chats" aria-label="Search chats"
-          class="w-full rounded-xl border border-white/10 bg-surface-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-brand-400" />
+        <div class="relative">
+          <input v-model="search" type="text" placeholder="Search chats" aria-label="Search chats" autocomplete="off"
+            class="w-full rounded-xl border border-white/10 bg-surface-950 py-2 pl-3 pr-9 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-brand-400"
+            @keydown.esc="search = ''" />
+          <button v-if="search" type="button" aria-label="Clear search" title="Clear search"
+            class="absolute right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-slate-300 hover:bg-white/15 hover:text-white"
+            @click="search = ''">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
       </div>
 
       <div class="min-h-0 flex-1 overflow-y-auto px-3 pb-3">

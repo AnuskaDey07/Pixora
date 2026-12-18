@@ -27,8 +27,15 @@ export const useChatStore = defineStore('chat', () => {
   const reason = (e: any): string => e?.response?.data?.error ?? e?.message ?? 'Something went wrong'
   const fail = (e: unknown) => notify(reason(e), { kind: 'error' })
 
+  // Typing fires several requests. Only the newest one may update the list, or a slow
+  // answer for "su" could replace the results for "sunset".
+  let latest = 0
   async function fetchSessions(q = '') {
-    try { sessions.value = await chatApi.listSessions(q) } catch (e) { fail(e) }
+    const mine = ++latest
+    try {
+      const found = await chatApi.listSessions(q)
+      if (mine === latest) sessions.value = found
+    } catch (e) { if (mine === latest) fail(e) }
   }
 
   function put(sid: string, message: ChatMessage) {

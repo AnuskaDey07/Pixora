@@ -27,7 +27,7 @@ const root = ref<HTMLElement | null>(null)
 const styles = ['Photorealistic', 'Anime', 'Watercolor', 'Oil painting', '3D render', 'Pixel art', 'Line art', 'Cyberpunk', 'Vintage film']
 const aspects = ['1:1', '3:4', '4:3', '16:9', '9:16']
 
-const voice = useVoice((said) => { text.value = `${text.value} ${said}`.trim() })
+const voice = useVoice(() => text.value, (value) => { text.value = value })
 const canSend = computed(() => !!text.value.trim() && !props.busy && !uploading.value)
 
 async function addFiles(files: Iterable<File>) {
