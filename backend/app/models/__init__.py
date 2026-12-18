@@ -10,8 +10,10 @@ from app.models.payment import Payment
 from app.models.conversation import Conversation, Message, Step
 from app.models.otp import OTPVerification
 from app.models.chat import ChatSession, ChatMessage
+from app.models.credit import CreditLedger
 
 __all__ = [
+    "CreditLedger",
     "UUIDMixin",
     "TimestampMixin",
     "User",
