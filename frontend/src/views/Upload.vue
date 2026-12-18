@@ -110,7 +110,7 @@ onBeforeUnmount(revokePreview)
         @dragleave="onDragLeave"
         @drop="onDrop"
         class="flex min-h-[22rem] cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed px-6 py-12 text-center transition"
-        :class="dragging ? 'border-brand-400 bg-brand-500/10' : 'border-brand-500/50 bg-slate-900/60 hover:border-brand-400'"
+        :class="dragging ? 'border-brand-400 bg-brand-500/10' : 'border-violet-500/50 bg-slate-900/60 hover:border-brand-400'"
       >
         <input type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" @change="onSelect" />
         <template v-if="!previewUrl">

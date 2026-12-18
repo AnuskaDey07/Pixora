@@ -28,6 +28,13 @@ def tools(text, image=None, **kwargs):
     ("remove the background then convert to webp", IMAGE, ["remove_bg", "convert"]),
     ("what is in this photo?", IMAGE, ["detect_objects"]),
     ("blur the private regions", IMAGE, ["censor"]),
+    ("remove the background and replace it with a beach", IMAGE, ["remove_bg", "compose_bg"]),
+    ("change the background to white", IMAGE, ["remove_bg", "compose_bg"]),
+    ("put him on a beach and remove the background", IMAGE, ["remove_bg", "compose_bg"]),
+    ("replace the background with a red wall and make it brighter", IMAGE, ["remove_bg", "compose_bg", "img2img"]),
+    ("make it brighter and remove the background", IMAGE, ["img2img", "remove_bg"]),
+    ("remove the background, make it a cartoon, then convert to png", IMAGE, ["img2img", "remove_bg", "convert"]),
+    ("make the background transparent", IMAGE, ["remove_bg"]),
     ("censor the nudity", IMAGE, ["censor"]),
     ("pixelate the explicit parts", IMAGE, ["censor"]),
     ("blur the face", IMAGE, ["prompt_blur"]),
@@ -67,3 +74,13 @@ def test_without_gpu(monkeypatch):
     monkeypatch.setenv("GPU_ENABLED", "false")
     result = chat_router.route("a lake")
     assert result["steps"] == [] and "GPU" in result["reply"]
+
+
+def test_background_scene_is_passed_on():
+    steps = chat_router.route("remove the background and replace it with a beach at sunset", image=IMAGE)["steps"]
+    assert steps[1] == {"tool": "compose_bg", "params": {"prompt": "a beach at sunset"}}
+
+
+def test_background_swap_keeps_a_trailing_resize_last():
+    steps = chat_router.route("change the background to a forest, then resize to 512x512", image=IMAGE)["steps"]
+    assert [s["tool"] for s in steps] == ["remove_bg", "compose_bg", "resize"]

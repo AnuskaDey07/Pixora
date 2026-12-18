@@ -85,7 +85,7 @@ function handleLogout() {
       <div class="flex flex-col gap-1">
                 <RouterLink v-for="l in adminLinks" :key="l.to" :to="l.to"
           class="flex items-center rounded-lg py-3 text-sm font-medium text-slate-300 hover:bg-white/5 transition-all"
-          :class="[isActive(l.to, l.exact) ? '!bg-brand-900/60 !text-white' : '', isCollapsed ? 'justify-center px-0' : 'justify-start px-3']"
+          :class="[isActive(l.to, l.exact) ? '!bg-violet-800/60 !text-white' : '', isCollapsed ? 'justify-center px-0' : 'justify-start px-3']"
           :title="isCollapsed ? l.label : ''">
           
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="isCollapsed ? '' : 'mr-3'">
@@ -148,7 +148,7 @@ function handleLogout() {
       <div class="flex flex-col gap-1">
                 <RouterLink v-for="l in links" :key="l.to" :to="l.to"
           class="flex items-center rounded-lg py-3 text-sm font-medium text-slate-300 hover:bg-white/5 transition-all"
-          :class="[isActive(l.to, true) ? '!bg-brand-900/60 !text-white' : '', isCollapsed ? 'justify-center px-0' : 'justify-start px-3']"
+          :class="[isActive(l.to, true) ? '!bg-violet-800/60 !text-white' : '', isCollapsed ? 'justify-center px-0' : 'justify-start px-3']"
           :title="isCollapsed ? l.label : ''">
           
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="isCollapsed ? '' : 'mr-3'">

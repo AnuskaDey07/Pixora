@@ -52,7 +52,7 @@ const groups: ToolGroup[] = [
     ],
   },
   {
-    name: 'Edit', dot: 'bg-brand-400',
+    name: 'Edit', dot: 'bg-violet-400',
     tools: [
       { id: 'prompt_blur', label: 'Prompt blur', hint: 'Blur specific regions based on a text prompt.' },
       { id: 'inpaint', label: 'Erase or replace', hint: 'Paint over an area, then erase it or describe what goes there.' },
@@ -63,7 +63,7 @@ const groups: ToolGroup[] = [
     ],
   },
   {
-    name: 'Analyze', dot: 'bg-brand-400',
+    name: 'Analyze', dot: 'bg-cyan-400',
     tools: [
       { id: 'detect_ai', label: 'AI-made check', hint: 'Find out whether this image was AI generated.' },
       { id: 'detect_nsfw', label: 'Safety check', hint: 'Look for sensitive content.' },
@@ -255,12 +255,12 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
       <!-- Tools -->
       <aside class="h-fit rounded-3xl border border-white/10 bg-surface-900/70 p-4 backdrop-blur">
         <div v-for="g in groups" :key="g.name" class="mb-4 last:mb-0">
-          <div class="mb-2 flex items-center gap-2 px-1 text-xs font-medium text-slate-400">
+          <div class="mb-2 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             {{ g.name }}
           </div>
           <button v-for="t in g.tools" :key="t.id" @click="editor.setTool(t.id)"
             class="mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition"
-            :class="editor.tool === t.id ? 'bg-brand-500/15 text-white ring-1 ring-inset ring-brand-400/40' : 'text-slate-300 hover:bg-white/5 hover:text-white'">
+            :class="editor.tool === t.id ? 'bg-cta text-white shadow-glow-sm' : 'text-slate-300 hover:bg-white/5 hover:text-white'">
             <span class="font-medium">{{ t.label }}</span>
             <span v-if="editor.activeJobs[t.id]?.busy"
               class="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"></span>
@@ -336,7 +336,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
 
         <div v-if="detectionMeta?.objects && detectionMeta.objects.length > 0" class="flex flex-wrap gap-2">
           <span v-for="(obj, i) in detectionMeta.objects" :key="'pill-' + i"
-            class="rounded-full border border-brand-400/30 bg-brand-400/10 px-3 py-1 text-xs font-medium text-brand-400">
+            class="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-cyan-200">
             {{ obj.label }} {{ Math.round(obj.confidence * 100) }}%
           </span>
         </div>
@@ -345,7 +345,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
         <div class="rounded-3xl border border-white/10 bg-surface-900/70 p-4 backdrop-blur">
           <div class="mb-3 flex items-center justify-between gap-3 px-1">
             <div class="min-w-0">
-              <span class="text-xs font-medium text-slate-400">Your images</span>
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Your images</span>
               <p class="truncate text-sm text-slate-200">{{ currentImage?.filename ?? 'Pick one to edit' }}</p>
             </div>
             <span class="shrink-0 rounded-full bg-white/5 px-2.5 py-1 text-xs text-slate-400">{{ images.library.length }}{{ images.libraryDone ? '' : '+' }}</span>
@@ -542,7 +542,7 @@ function downloadResult() { return downloadUrl(fullScreenUrl.value, 'result') }
               <!-- Center Text (Moved down and made smaller) -->
               <div class="absolute top-[80px] flex flex-col items-center">
                 <span class="text-2xl font-display font-bold text-white tracking-tight">{{ aiProbabilityPct }}%</span>
-                <span class="text-xs font-medium text-slate-400 mt-0.5">AI Probability</span>
+                <span class="text-[10px] font-semibold tracking-widest text-slate-400 uppercase mt-0.5">AI Probability</span>
               </div>
             </div>
 

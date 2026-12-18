@@ -62,6 +62,12 @@ TOOLS: dict[str, dict[str, Any]] = {
         "gpu": True,
     },
     "img2img": {"desc": "Restyle the image following a prompt.", "params": {"prompt": {"type": "str"}}, "required": ["prompt"], "gpu": True},
+    "compose_bg": {
+        "desc": "Put the cut-out subject (after remove_bg) on a new background: a colour or a described scene.",
+        "params": {"prompt": {"type": "str"}},
+        "required": ["prompt"],
+        "gpu": True,
+    },
     # inpaint is Studio only: it needs a painted mask, which chat cannot provide
     "controlnet": {"desc": "Guided generation from the image structure.", "params": {"prompt": {"type": "str"}}, "required": ["prompt"], "gpu": True},
 }

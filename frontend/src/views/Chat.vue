@@ -160,7 +160,7 @@ const small = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-40
   <div class="relative flex h-[calc(100dvh-6.75rem)] overflow-hidden lg:h-screen"
     @dragover.prevent="dragOver = true" @dragleave.self="dragOver = false" @drop.prevent="onDrop">
     <!-- History -->
-    <aside v-if="sidebarOpen" class="absolute inset-y-0 left-0 z-20 flex w-72 flex-col border-r border-white/[0.06] bg-surface-900/95 backdrop-blur lg:static">
+    <aside v-if="sidebarOpen" class="absolute inset-y-0 left-0 z-20 flex w-72 flex-col border-r border-white/10 bg-surface-900 lg:static">
       <div class="space-y-1 p-3">
         <div class="flex items-center justify-between pb-1">
           <span class="px-2 font-display font-semibold text-white">Pixora Chat</span>
@@ -174,7 +174,7 @@ const small = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-40
 
       <div class="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         <section v-for="g in groups" :key="g.name" class="mb-3">
-          <h2 class="px-3 py-1 text-xs font-medium text-slate-500">{{ g.name }}</h2>
+          <h2 class="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ g.name }}</h2>
           <div v-for="s in g.items" :key="s.id" class="group flex items-center rounded-xl pr-1"
             :class="chat.activeId === s.id && page === 'chat' ? 'bg-white/10' : 'hover:bg-white/5'">
             <input v-if="renaming === s.id" v-model="renameText" aria-label="Chat name" maxlength="255"
@@ -226,7 +226,7 @@ const small = 'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-40
             </div>
             <div class="grid w-full gap-3 sm:grid-cols-2">
               <button v-for="x in examples" :key="x.title" type="button"
-                class="rounded-2xl border border-white/[0.07] bg-surface-900 p-4 text-left shadow-card transition hover:border-brand-400/40"
+                class="rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition hover:border-brand-400/50 hover:bg-white/10"
                 @click="composer?.fill(x.text)">
                 <span class="block text-sm font-medium text-white">{{ x.title }}</span>
                 <span class="mt-1 block text-sm text-slate-400">{{ x.text }}</span>

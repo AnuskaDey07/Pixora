@@ -94,6 +94,13 @@ def inpaint_task(self, job_id: str) -> str:
     return _run_generate(inpaint, job_id, needs_image=True)
 
 
+@shared_task(name="app.tasks.generate.compose_bg_task", bind=True, max_retries=1)
+def compose_bg_task(self, job_id: str) -> str:
+    from app.ml.compose_bg import compose_bg
+
+    return _run_generate(compose_bg, job_id, needs_image=True)
+
+
 @shared_task(name="app.tasks.generate.controlnet_task", bind=True, max_retries=1)
 def controlnet_task(self, job_id: str) -> str:
     from app.ml.sketch import sketch_to_image  # lazy: torch exists only in ML images

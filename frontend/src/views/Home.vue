@@ -18,8 +18,8 @@ const tools = [
   { title: 'Search', items: ['Find by description', 'Find similar images'], bg: 'from-[#b45309] to-[#be185d]' },
 ]
 const steps = [
-  { title: '1. Upload', text: 'Drop in a PNG, JPEG or WebP up to 50 MB.', line: 'border-brand-400' },
-  { title: '2. Pick a tool', text: 'Adjust a few settings and run it.', line: 'border-brand-400' },
+  { title: '1. Upload', text: 'Drop in a PNG, JPEG or WebP up to 50 MB.', line: 'border-pink-400' },
+  { title: '2. Pick a tool', text: 'Adjust a few settings and run it.', line: 'border-cyan-300' },
   { title: '3. Download', text: 'Compare with the original and save the result.', line: 'border-emerald-300' },
 ]
 const packs = ref<CreditPack[]>(DEFAULT_PACKS)
@@ -47,7 +47,7 @@ onMounted(async () => {
       <div class="flex-1 space-y-6">
         <h1 class="font-display text-5xl font-bold leading-[1.05] lg:text-6xl">
           Create, edit and understand
-          <span class="bg-gradient-to-r from-brand-400 via-brand-400 to-emerald-300 bg-clip-text text-transparent">any image.</span>
+          <span class="bg-gradient-to-r from-pink-400 via-violet-300 to-emerald-300 bg-clip-text text-transparent">any image.</span>
         </h1>
         <p class="max-w-md text-lg leading-relaxed text-slate-300">
           Pixora puts generation, editing, detection and search in one studio, so you can stop switching between tools.

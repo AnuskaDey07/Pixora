@@ -126,7 +126,7 @@ const pop = 'absolute bottom-full left-0 z-20 mb-2 w-48 rounded-2xl border borde
 
 <template>
   <div ref="root" class="mx-auto w-full max-w-3xl">
-    <div class="rounded-[28px] border border-white/[0.08] bg-surface-900 p-2 shadow-card focus-within:border-brand-400/60">
+    <div class="rounded-[28px] border border-white/10 bg-surface-900 p-2 shadow-2xl focus-within:border-white/20">
       <div v-if="editing" class="flex items-center justify-between px-3 pt-1 text-xs text-slate-400">
         Editing your message. Later replies will be replaced.
         <button type="button" class="text-brand-400 hover:underline" @click="clear">Cancel</button>
@@ -152,7 +152,7 @@ const pop = 'absolute bottom-full left-0 z-20 mb-2 w-48 rounded-2xl border borde
 
       <textarea ref="area" v-model="text" rows="1" aria-label="Message" :maxlength="2000"
         :placeholder="attached.length || replying?.image ? 'Describe how to change it' : 'Describe an image, or attach one to edit'"
-        class="max-h-44 w-full resize-none bg-transparent px-4 py-3 text-[15px] text-slate-100 outline-none placeholder:text-slate-500"
+        class="max-h-44 w-full resize-none bg-transparent px-4 py-3 text-[15px] text-slate-100 outline-none focus:outline-none focus-visible:outline-none focus:ring-0 placeholder:text-slate-500"
         @keydown="onKey" @paste="onPaste" />
 
       <div class="flex flex-wrap items-center gap-1">
@@ -176,6 +176,13 @@ const pop = 'absolute bottom-full left-0 z-20 mb-2 w-48 rounded-2xl border borde
             </div>
             <div v-if="images.libraryLoading" class="grid place-items-center py-3"><span class="h-5 w-5 animate-spin rounded-full border-2 border-white/20 border-t-brand-400"></span></div>
             <p v-if="!images.library.length && !images.libraryLoading" class="text-sm text-slate-500">Your library is empty.</p>
+            <div class="sticky -bottom-3 -mx-3 mt-3 flex items-center justify-between gap-2 border-t border-white/10 bg-surface-900 px-3 py-2.5">
+              <span class="text-sm text-slate-300">{{ attached.length ? `${attached.length} of ${MAX} selected` : 'Tap pictures to select' }}</span>
+              <span class="flex gap-2">
+                <button v-if="attached.length" type="button" class="rounded-full px-3 py-1.5 text-sm text-slate-300 hover:bg-white/10" @click="attached = []">Clear</button>
+                <button type="button" class="rounded-full bg-cta px-4 py-1.5 text-sm font-semibold text-white hover:brightness-110" @click="menu = ''; focus()">{{ attached.length ? `Add ${attached.length}` : 'Close' }}</button>
+              </span>
+            </div>
           </div>
           <input ref="picker" type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" @change="onPick" />
         </div>

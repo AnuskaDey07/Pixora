@@ -38,7 +38,7 @@
 
     <div class="flex flex-wrap gap-5">
       <!-- activity pulse -->
-      <section class="min-w-0 flex-[8_1_560px] rounded-[20px] border border-[#1d2029] bg-[#18113A] p-[22px]">
+      <section class="min-w-0 flex-[8_1_560px] rounded-[20px] border border-[#322660] bg-[#18113A] p-[22px]">
         <div class="flex flex-wrap justify-between gap-3">
           <div>
             <h2 class="font-display font-semibold text-white" style="font-size:19px">Activity pulse</h2>
@@ -46,7 +46,7 @@
           </div>
           <div role="group" aria-label="Series" class="flex flex-wrap gap-2" data-html2canvas-ignore>
             <button v-for="s in seriesDefs" :key="s.key" :aria-pressed="show[s.key]" class="flex h-10 items-center gap-2 rounded-xl border px-3.5 text-[13px] font-semibold transition"
-              :class="show[s.key] ? 'border-[#4C3A8C] bg-[#241A55] text-[#F2F3F8]' : 'border-[#1d2029] text-[#8F88B8]'" @click="show[s.key] = !show[s.key]">
+              :class="show[s.key] ? 'border-[#4C3A8C] bg-[#241A55] text-[#F2F3F8]' : 'border-[#322660] text-[#8F88B8]'" @click="show[s.key] = !show[s.key]">
               <span class="h-2.5 w-2.5 rounded-full" :style="{ background: show[s.key] ? s.color : '#4C3A8C' }"></span>{{ s.label }}
             </button>
           </div>
@@ -80,7 +80,7 @@
       </section>
 
       <!-- needs attention -->
-      <section class="flex min-w-0 flex-[4_1_300px] flex-col gap-3.5 rounded-[20px] border border-[#1d2029] bg-[#18113A] p-[22px]">
+      <section class="flex min-w-0 flex-[4_1_300px] flex-col gap-3.5 rounded-[20px] border border-[#322660] bg-[#18113A] p-[22px]">
         <div>
           <h2 class="font-display font-semibold text-white" style="font-size:19px">Needs attention</h2>
           <p class="mt-1 text-[13px] text-[#BFB8E0]">Things only an admin can clear.</p>
@@ -99,11 +99,11 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </span>
         </RouterLink>
-        <RouterLink :to="{ name: 'admin-jobs' }" class="flex items-center gap-3.5 rounded-2xl border border-[#1d2029] bg-[#1F1748] p-4 text-[#F2F3F8] hover:bg-[#241A55]">
+        <RouterLink :to="{ name: 'admin-jobs' }" class="flex items-center gap-3.5 rounded-2xl border border-[#322660] bg-[#1F1748] p-4 text-[#F2F3F8] hover:bg-[#241A55]">
           <span class="font-display text-[34px] font-bold leading-none text-[#FF9AA8]">{{ failedLastHour }}</span>
           <span class="flex-1 text-sm leading-snug">failed {{ failedLastHour === 1 ? 'job' : 'jobs' }} in the last hour</span>
         </RouterLink>
-        <RouterLink :to="{ name: 'admin-users' }" class="flex items-center gap-3.5 rounded-2xl border border-[#1d2029] bg-[#1F1748] p-4 text-[#F2F3F8] hover:bg-[#241A55]">
+        <RouterLink :to="{ name: 'admin-users' }" class="flex items-center gap-3.5 rounded-2xl border border-[#322660] bg-[#1F1748] p-4 text-[#F2F3F8] hover:bg-[#241A55]">
           <span class="font-display text-[34px] font-bold leading-none text-[#FFC86B]">{{ disabledCount }}</span>
           <span class="flex-1 text-sm leading-snug">disabled {{ disabledCount === 1 ? 'account' : 'accounts' }} to follow up</span>
         </RouterLink>
@@ -112,7 +112,7 @@
 
     <div class="flex flex-wrap gap-5">
       <!-- tools -->
-      <section class="min-w-0 flex-[4_1_330px] rounded-[20px] border border-[#1d2029] bg-[#18113A] p-[22px]">
+      <section class="min-w-0 flex-[4_1_330px] rounded-[20px] border border-[#322660] bg-[#18113A] p-[22px]">
         <h2 class="font-display font-semibold text-white" style="font-size:19px">What people use</h2>
         <p class="mt-1 text-[13px] text-[#BFB8E0]">Runs per tool. The pink tail is the share that failed.</p>
         <p v-if="!tools.length" class="mt-4 text-sm text-white/40">No jobs in this range.</p>
@@ -131,7 +131,7 @@
       </section>
 
       <!-- heatmap -->
-      <section class="min-w-0 flex-[5_1_420px] rounded-[20px] border border-[#1d2029] bg-[#18113A] p-[22px]">
+      <section class="min-w-0 flex-[5_1_420px] rounded-[20px] border border-[#322660] bg-[#18113A] p-[22px]">
         <h2 class="font-display font-semibold text-white" style="font-size:19px">Busiest hours</h2>
         <p class="mt-1 text-[13px] text-[#BFB8E0]">Edits by weekday and time of day. Brighter means busier.</p>
         <div class="mt-4 flex gap-2.5">
@@ -149,7 +149,7 @@
       </section>
 
       <!-- moderation -->
-      <section class="flex min-w-0 flex-[3_1_300px] flex-col rounded-[20px] border border-[#1d2029] bg-[#18113A] p-[22px]">
+      <section class="flex min-w-0 flex-[3_1_300px] flex-col rounded-[20px] border border-[#322660] bg-[#18113A] p-[22px]">
         <h2 class="font-display font-semibold text-white" style="font-size:19px">Moderation</h2>
         <p class="mt-1 text-[13px] text-[#BFB8E0]">How many uploads needed a human look.</p>
         <div class="mt-4 font-display text-[40px] font-bold leading-none">{{ flagPct }}%</div>
@@ -171,7 +171,7 @@
 
     <div class="flex flex-wrap gap-5">
       <!-- reliability -->
-      <section class="min-w-0 flex-[7_1_520px] rounded-[20px] border border-[#1d2029] bg-[#18113A] p-[22px]">
+      <section class="min-w-0 flex-[7_1_520px] rounded-[20px] border border-[#322660] bg-[#18113A] p-[22px]">
         <div class="flex flex-wrap justify-between gap-3">
           <div><h2 class="font-display font-semibold text-white" style="font-size:19px">Reliability</h2><p class="mt-1 text-[13px] text-[#BFB8E0]">Finished and failed edits per period. Pick a column.</p></div>
           <div class="flex items-center gap-4 text-[13px]">
@@ -192,7 +192,7 @@
       </section>
 
       <!-- why jobs fail -->
-      <section class="min-w-0 flex-[5_1_380px] rounded-[20px] border border-[#1d2029] bg-[#18113A] p-[22px]">
+      <section class="min-w-0 flex-[5_1_380px] rounded-[20px] border border-[#322660] bg-[#18113A] p-[22px]">
         <h2 class="font-display font-semibold text-white" style="font-size:19px">Why jobs fail</h2>
         <p class="mt-1 text-[13px] text-[#BFB8E0]">Top reasons this period. Pick one for a suggested fix.</p>
         <p v-if="!reasons.length" class="mt-4 text-sm text-[#5FE0A8]">No failures in this range.</p>

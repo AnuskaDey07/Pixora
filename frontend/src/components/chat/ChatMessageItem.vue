@@ -17,7 +17,7 @@ const stepNames: Record<string, string> = {
   generate: 'Creating your image', img2img: 'Editing your image', remove_bg: 'Removing the background',
   dehaze: 'Clearing the haze', resize: 'Resizing', convert: 'Converting', inpaint: 'Editing the area',
   detect_objects: 'Looking for objects', detect_ai: 'Checking if it is AI-made', detect_nsfw: 'Checking for sensitive content',
-  censor: 'Blurring private areas', prompt_blur: 'Blurring the area',
+  censor: 'Blurring private areas', prompt_blur: 'Blurring the area', compose_bg: 'Adding the new background',
 }
 
 const running = computed(() => props.message.status === 'running')
@@ -60,7 +60,7 @@ const icon = 'grid h-8 w-8 place-items-center rounded-lg text-slate-400 transiti
       <figure v-for="img in message.images" :key="img.id" class="group/img relative overflow-hidden rounded-2xl">
         <button type="button" aria-label="Open full screen" class="block" @click="$emit('view', img)">
           <img :src="img.url" alt="Result" class="max-h-[460px] max-w-full rounded-2xl"
-            style="background: repeating-conic-gradient(#262a35 0% 25%, #161922 0% 50%) 0 0 / 20px 20px" />
+            style="background: repeating-conic-gradient(#2a2250 0% 25%, #18113a 0% 50%) 0 0 / 20px 20px" />
         </button>
         <div class="absolute right-2 top-2 flex gap-1 rounded-xl bg-surface-950/80 p-1 backdrop-blur transition sm:opacity-0 sm:group-hover/img:opacity-100 sm:focus-within:opacity-100">
           <button type="button" :class="icon" title="Reply to this picture" aria-label="Reply to this picture" @click="$emit('reply', img)"><Icon name="reply" :size="15" /></button>

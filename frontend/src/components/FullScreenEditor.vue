@@ -535,9 +535,10 @@ function render(area: Box, markup: Stroke[]): Promise<Blob> {
   return toWebp(el)
 }
 
+// PNG, not WebP: lossy re-encoding on every edit slowly shifts colours.
 function toWebp(el: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) =>
-    el.toBlob((b) => (b ? resolve(b) : reject(new Error('no blob'))), 'image/webp', 0.95))
+    el.toBlob((b) => (b ? resolve(b) : reject(new Error('no blob'))), 'image/png'))
 }
 
 async function applyCrop() {
@@ -745,8 +746,8 @@ const plain = 'h-9 rounded-full px-3 text-sm text-slate-300 transition hover:bg-
             <img :src="beforeSrc" alt="Before" class="absolute inset-0 h-full w-full bg-surface-950 object-contain" :style="{ clipPath: `inset(0 ${100 - split}% 0 0)` }" />
             <div class="absolute inset-y-0 w-0.5 bg-white shadow" :style="{ left: split + '%' }"></div>
           </div>
-          <div v-for="(b, i) in boxes" :key="i" class="pointer-events-none absolute border-2 border-brand-400" :style="percent(b.box)">
-            <span class="absolute left-0 top-0 whitespace-nowrap bg-brand-400 px-1 text-[11px] font-semibold text-black">{{ b.label }}</span>
+          <div v-for="(b, i) in boxes" :key="i" class="pointer-events-none absolute border-2 border-cyan-400" :style="percent(b.box)">
+            <span class="absolute left-0 top-0 whitespace-nowrap bg-cyan-400 px-1 text-[11px] font-semibold text-black">{{ b.label }}</span>
           </div>
           <canvas v-show="mode === 'markup' || mode === 'erase' || mode === 'blur'" ref="canvas" :width="maskSize[0]" :height="maskSize[1]"
             class="absolute inset-0 h-full w-full" :class="mode === 'erase' || mode === 'blur' ? 'opacity-50' : ''" />

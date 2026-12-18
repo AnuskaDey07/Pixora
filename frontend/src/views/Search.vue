@@ -98,7 +98,7 @@ onMounted(() => {
         <span class="sr-only">Search your images</span>
         <svg class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
         <input v-model="query" placeholder="e.g. sunset over mountains"
-          class="h-14 w-full rounded-2xl border border-brand-500/60 bg-slate-900 pl-12 pr-12 text-base outline-none focus:border-brand-400 sm:text-lg" />
+          class="h-14 w-full rounded-2xl border border-violet-500/60 bg-slate-900 pl-12 pr-12 text-base outline-none focus:border-brand-400 sm:text-lg" />
         <button v-if="query || mode" type="button" aria-label="Clear search" @click="clearAll"
           class="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-slate-400 hover:text-white">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -143,7 +143,7 @@ onMounted(() => {
           </div>
           <div class="flex gap-2">
             <RouterLink :to="{ name: 'editor', query: { image: r.image_id } }"
-              class="flex-1 rounded-xl bg-brand-900/70 py-3 text-center text-sm font-semibold hover:bg-brand-700">Edit</RouterLink>
+              class="flex-1 rounded-xl bg-violet-800/70 py-3 text-center text-sm font-semibold hover:bg-violet-700">Edit</RouterLink>
             <button @click="similar(r.image_id)"
               class="flex-1 rounded-xl border border-slate-700 py-3 text-sm hover:border-brand-500">Similar</button>
           </div>

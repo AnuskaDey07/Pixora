@@ -17,7 +17,7 @@
 
     <div v-if="error" class="rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{{ error }}</div>
 
-    <section class="rounded-[20px] border border-[#1d2029] bg-[#18113A] p-[22px]">
+    <section class="rounded-[20px] border border-[#322660] bg-[#18113A] p-[22px]">
       <div class="flex flex-wrap justify-between gap-3">
         <div><h2 class="font-display font-semibold text-white" style="font-size:19px">Jobs per hour</h2><p class="mt-1 text-[13px] text-[#BFB8E0]">Last 12 hours. Hover or tap a bar.</p></div>
         <div class="flex items-center gap-4 text-[13px]">
@@ -40,7 +40,7 @@
     </section>
 
     <section aria-label="Job board" class="flex flex-wrap items-start gap-4">
-      <div v-for="c in columns" :key="c.key" class="flex min-w-0 flex-[1_1_250px] flex-col gap-2.5 rounded-[20px] border border-[#1d2029] bg-[#18113A] p-3.5">
+      <div v-for="c in columns" :key="c.key" class="flex min-w-0 flex-[1_1_250px] flex-col gap-2.5 rounded-[20px] border border-[#322660] bg-[#18113A] p-3.5">
         <div class="flex items-center gap-2.5 px-1 py-0.5">
           <span aria-hidden="true" class="h-2.5 w-2.5 rounded-full" :style="{ background: c.color }"></span><strong class="text-sm">{{ c.label }}</strong><span class="ml-auto text-[13px] text-[#BFB8E0]">{{ c.items.length }}</span>
         </div>

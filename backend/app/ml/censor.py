@@ -27,6 +27,17 @@ def _load():
     return _detector
 
 
+def _views(width: int, height: int) -> list[tuple[int, int, int, int]]:
+    """The whole picture, plus 2x2 crops that overlap by a third, so small subjects get a closer look."""
+    views = [(0, 0, width, height)]
+    if min(width, height) >= 640:
+        cw, ch = int(width * 0.67), int(height * 0.67)
+        for x0 in (0, width - cw):
+            for y0 in (0, height - ch):
+                views.append((x0, y0, x0 + cw, y0 + ch))
+    return views
+
+
 def _soften(region: np.ndarray, mode: str) -> np.ndarray:
     h, w = region.shape[:2]
     if mode == "pixelate":
@@ -41,15 +52,21 @@ def censor(image: Image.Image, params: dict[str, Any]) -> MLResult:
     start = time.time()
     try:
         mode = "pixelate" if params.get("mode") == "pixelate" else "blur"
-        threshold = float(params.get("threshold", 0.25))
+        threshold = float(params.get("threshold", 0.15))
         src = image.convert("RGB")
         frame = cv2.cvtColor(np.array(src), cv2.COLOR_RGB2BGR)
         height, width = frame.shape[:2]
 
-        # The detector works on a fixed size internally, so a high-resolution picture is fine.
-        found = [d for d in _load().detect(frame) if d["class"] in _AREAS and d["score"] >= threshold]
+        # The detector sees a small fixed-size view, so a person who fills only part of a large
+        # picture is easy to miss. Look at the whole picture and at overlapping crops.
+        found = []
+        for x0, y0, x1, y1 in _views(width, height):
+            for d in _load().detect(np.ascontiguousarray(frame[y0:y1, x0:x1])):
+                if d["class"] in _AREAS and d["score"] >= threshold:
+                    bx, by, bw, bh = d["box"]
+                    found.append({"box": [bx + x0, by + y0, bw, bh], "score": d["score"]})
         if not found:
-            return MLResult(ok=False, error="No exposed areas were found to blur. In full screen, use Blur to cover an area by hand.")
+            return MLResult(ok=False, error="No exposed areas were found to blur. Open the picture in full screen and use Blur to paint over the area by hand.")
 
         for d in found:
             x, y, w, h = d["box"]

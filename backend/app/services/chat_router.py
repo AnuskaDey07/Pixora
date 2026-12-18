@@ -43,6 +43,20 @@ _EDITS = re.compile(
     r"colou?r|fix|enhance|rotate|erase|delete|swap|restyle|edit|improve|increase|decrease|keep|move|blur|sharpen|smooth|"
     r"more|less|now|also|and|but)\b|"
     r"\b(it|this|that|these|those|the (image|photo|picture)|him|her|them)\b|\b(style|look like|looks like)\b", re.I)
+_REMOVE_BG = re.compile(r"\b(remove|erase|delete|cut ?out|get rid of)\b.{0,25}\b(background|bg)\b", re.I)
+_NEW_BG = (
+    re.compile(r"\b(?:replace|swap|change|switch|set|make|turn)\b[^.]{0,30}?\b(?:background|bg|backdrop)\b\s*(?:\w+\s+){0,2}?(?:with|to|into|as|by|using)\s+(?P<w>.+)$", re.I),
+    re.compile(r"\b(?:make|turn)\s+(?:the|its|his|her)\s+(?:background|bg|backdrop)\s+(?P<w>.+)$", re.I),
+    re.compile(r"\b(?:replace|swap|change|switch)\s+(?:it|that|this|them)\s+(?:with|to|into|by)\s+(?P<w>.+)$", re.I),
+    re.compile(r"\b(?:put|place|set|move)\s+(?:it|him|her|them|this|the subject)\s+(?:on|in|against|at|into|onto)\s+(?P<w>.+)$", re.I),
+    re.compile(r"(?:\band\b|\bthen\b|,)\s*(?:add|use|put|insert)\s+(?:in\s+)?(?P<w>.+)$", re.I),
+    re.compile(r"\b(?:give|with)\s+(?:it|him|her|them|this)?\s*(?:a|an|the)?\s*(?P<w>[\w ,'-]{2,60}?)\s+(?:background|backdrop)\b", re.I),
+)
+_TAIL = re.compile(r"\s*(?:,|;|\band\b|\bthen\b)\s*(?=(?:resize|scale|convert|shrink|enlarge|save|export|dehaze|remove|erase|cut ?out|sharpen|brighten|darken|make (?:it|him|her|them|everything)|turn (?:it|him|her|them))\b).*$", re.I)
+_NOT_A_SCENE = {"transparent", "clear", "empty", "none", "nothing", "removed", "gone", "blank"}
+_ORDER = {"img2img": 0, "dehaze": 1, "censor": 1, "prompt_blur": 1, "remove_bg": 2, "compose_bg": 3,
+          "detect_objects": 4, "detect_nsfw": 4, "detect_ai": 4, "resize": 5, "convert": 6}
+_SPLIT = re.compile(r"\s*(?:,|;|\bthen\b|\band then\b|\band\b)\s*", re.I)
 _QUESTION = re.compile(r"^(what|how|why|who|when|where|are you|do you|can you help|help)\b", re.I)
 
 
@@ -81,6 +95,70 @@ def _edit(prompt: str) -> dict:
     return _checked([{"tool": "img2img", "params": {"prompt": prompt}}])
 
 
+def _new_background(text: str, image) -> dict | None:
+    """'Remove the background and replace it with a beach' is two tools in order."""
+    if image is None or not re.search(r"background|\bbg\b|backdrop", text, re.I):
+        return None
+    for pattern in _NEW_BG:
+        m = pattern.search(text)
+        if not m:
+            continue
+        tail = _TAIL.search(m["w"])
+        what = (m["w"][:tail.start()] if tail else m["w"]).strip(" .!,")
+        what = re.sub(r"\s+(background|backdrop|bg)$", "", what, flags=re.I).strip()
+        what = re.sub(r"^(?:a|an|the)\s+(?=(?:new|different)\b)", "", what, flags=re.I)
+        if len(what) < 2 or what.lower() in _NOT_A_SCENE or what.lower() in ("it", "background", "new background"):
+            continue
+        steps = [{"tool": "remove_bg", "params": {}}, {"tool": "compose_bg", "params": {"prompt": what[:300]}}]
+        if tail:
+            tools, edits = [], []
+            for part in _SPLIT.split(m["w"][tail.start():]):
+                if planner._clause(part):
+                    tools.append(part)
+                elif part.strip():
+                    edits.append(part.strip())
+            if tools:
+                steps += planner.plan(" then ".join(tools), image=image)["steps"]
+            if edits:
+                steps.append({"tool": "img2img", "params": {"prompt": ", ".join(edits)[:500]}})
+            seen, unique = set(), []
+            for st in steps:  # "remove the background" said twice is still one job
+                if st["tool"] in ("remove_bg", "compose_bg") and st["tool"] in seen:
+                    continue
+                seen.add(st["tool"])
+                unique.append(st)
+            order = {"remove_bg": 0, "compose_bg": 1, "img2img": 2, "resize": 5, "convert": 6}
+            steps = sorted(unique, key=lambda st: order.get(st["tool"], 4))
+        return _checked(steps)
+    return None
+
+
+def _compound(text: str, image, explicit: bool, styled: str) -> dict | None:
+    """Mixes AI edits with tools: 'make it brighter and remove the background'."""
+    if image is None:
+        return None
+    parts = [p for p in _SPLIT.split(text) if p.strip()]
+    if len(parts) < 2:
+        return None
+    tools, edits = [], []
+    for part in parts:
+        if planner._clause(part):
+            tools.append(part)
+        elif _EDITS.search(part) or explicit:
+            edits.append(part.strip())
+        else:
+            return None  # a list inside one sentence ("a dog and a cat"), not separate jobs
+    if not tools or not edits:
+        return None
+    planned = planner.plan(" then ".join(tools), image=image)
+    if not planned["steps"]:
+        return None
+    steps = [{"tool": "img2img", "params": {"prompt": ", ".join(edits)[:500]}}, *planned["steps"]]
+    # AI edits come first: they cannot keep transparency, and resizing is always last.
+    steps.sort(key=lambda st: _ORDER.get(st["tool"], 3))
+    return _checked(steps)
+
+
 def route(text: str, image=None, history=(), options: dict | None = None, references: int = 0,
           explicit: bool = False) -> dict:
     """-> {"reply": str, "steps": [{"tool": str, "params": dict}]}"""
@@ -108,6 +186,13 @@ def route(text: str, image=None, history=(), options: dict | None = None, refere
     wants_new = bool(_CREATE.match(text)) and not _REFERS.search(text)
     if wants_new or (aspect in ASPECTS and image is None):
         return _generate(styled, aspect)
+
+    swapped = _new_background(text, image)
+    if swapped is not None:
+        return swapped
+    mixed = _compound(text, image, explicit, styled)
+    if mixed is not None:
+        return mixed
 
     is_tool = bool(_TOOL_WORDS.search(text)) and not _ADDS.match(text)
     if not is_tool:
